@@ -214,18 +214,29 @@ export class Audio {
   // ---------------------------------------------------------------- fichiers (ElevenLabs)
   private async file(path: string): Promise<AudioBuffer | null> {
     if (!this.ctx) return null;
+    // un fichier en cours de chargement : on attend ce chargement (avant, un 2e appel le croyait absent → murmure)
+    const busy = this.loading.get(path);
+    if (busy) return busy;
     if (this.files.has(path)) return this.files.get(path)!;
     this.files.set(path, null);
-    try {
-      const r = await fetch(`${import.meta.env.BASE_URL}${path}`);
-      if (!r.ok || !(r.headers.get('content-type') ?? '').includes('audio') && !path.endsWith('.mp3')) throw 0;
-      const buf = await this.ctx.decodeAudioData(await r.arrayBuffer());
-      this.files.set(path, buf);
-      return buf;
-    } catch {
-      return null;
-    }
+    const ctx = this.ctx;
+    const job = (async () => {
+      try {
+        const r = await fetch(`${import.meta.env.BASE_URL}${path}`);
+        if (!r.ok || !(r.headers.get('content-type') ?? '').includes('audio') && !path.endsWith('.mp3')) throw 0;
+        const buf = await ctx.decodeAudioData(await r.arrayBuffer());
+        this.files.set(path, buf);
+        return buf;
+      } catch {
+        return null;
+      } finally {
+        this.loading.delete(path);
+      }
+    })();
+    this.loading.set(path, job);
+    return job;
   }
+  private loading = new Map<string, Promise<AudioBuffer | null>>();
 
   // Précharge les bruitages et la musique (s'ils ont été générés)
   preload(names: string[]): void {

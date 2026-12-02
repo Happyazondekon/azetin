@@ -57,6 +57,9 @@ export class Mirror {
     const was = hide?.visible ?? true;
     if (hide) hide.visible = false;
     renderer.setRenderTarget(this.rt);
+    // le pipeline d'effets coupe l'effacement automatique (autoClear = false) : sans cet effacement,
+    // chaque image du reflet se peignait sur la précédente → traînées dès qu'on tournait la tête
+    renderer.clear(true, true, true);
     renderer.render(scene, this.cam);
     renderer.setRenderTarget(null);
     if (hide) hide.visible = was;
