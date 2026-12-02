@@ -83,6 +83,13 @@ export class Game {
   private slowmo = 0;
   private windGlows = new Map<Enemy, Glow>();
   private lostHint = false;
+  // la vie (morte) du village : les Brûlés battus se reforment, les regards, les places qui changent
+  private returning: { p: Person; at: number; ash: THREE.Object3D | null }[] = [];
+  private ashes = new Map<Person, THREE.Object3D>();
+  private stare = { who: null as Person | null, t: 0, next: 0 };
+  private nextShift = 0;
+  private nextBehind = 0;
+  private alarmUntil = 0;
   private attackCd = 0;
   private lastHurt = -99;
   private shake = 0;
@@ -133,6 +140,7 @@ export class Game {
   private hereId = '';
   private readonly proj = new THREE.Vector3();
   private readonly v1 = new THREE.Vector3();
+  private readonly v3 = new THREE.Vector3();
   private readonly v2 = new THREE.Vector3();
 
   constructor(root: HTMLElement) {
@@ -273,7 +281,17 @@ export class Game {
         this.hud.say('Happy: …It lost me. Stay low behind cover until it gives up.', 5);
       },
       onSpotted: (e) => this.audio.grunt(e.person.def.sex, true, 0.9, this.panOf(e.pos)),
+      onGone: (e) => {
+        // un villageois d'Azé-tin ne meurt pas : il reviendra s'asseoir à sa place, reformé de ses cendres
+        const p = e.person;
+        if (!p.root.userData.home || !/^v\d/.test(p.def.id)) return;
+        this.returning.push({ p, at: this.time + 60 + Math.random() * 50, ash: this.ashes.get(p) ?? null });
+        this.ashes.delete(p);
+      },
       onCrumble: (e) => {
+        // un petit tas de cendres tièdes reste là où il est tombé
+        const ash = this.ashPile(e.pos);
+        this.ashes.set(e.person, ash);
         // il retombe en cendres : une gerbe de braises qui monte, un souffle
         for (let i = 0; i < 3; i++) setTimeout(() => this.sparks.burst(e.pos.clone().setY(0.3 + i * 0.4), 35), i * 120);
         this.audio.swoosh();
@@ -3298,6 +3316,7 @@ export class Game {
     }
     this.updateWalkers(dt);
     this.murmurs();
+    this.villageLife(dt);
     if (this.mirror.raised > 0.8 && !hasFlag('sawAyaba') && hasFlag('ayaba')) this.checkAyabaInMirror();
 
     // ---- Combat : clé démonte-roue (1), cric (2), clic gauche pour frapper ----
@@ -3443,7 +3462,9 @@ export class Game {
         p.root.visible = false;
         this.hud.say('The girl is gone. Where she stood, the ground is wet.', 5);
       } else {
-        // un villageois immobile se réveille : c'est un Brûlé
+        // un villageois immobile se réveille : c'est un Brûlé. Les autres se lèvent et regardent Happy.
+        this.alarmUntil = this.time + 20;
+        this.nextOwl = Math.min(this.nextOwl, this.time + 8);
         delete this.world.people[id];
         this.enemies.adopt(p);
         this.sparks.burst(p.root.position.clone().setY(1.3), 35);
@@ -3514,6 +3535,159 @@ export class Game {
   }
 
   // Murmures : les Azévi proches chuchotent quand Happy passe (et parfois, de loin, des voix sans corps)
+  // ---------- La vie (morte) du village ----------
+
+  private ashPile(at: THREE.Vector3): THREE.Object3D {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0x1c1916, roughness: 1 });
+    const mound = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.16, 10), mat);
+    mound.position.y = 0.06;
+    mound.scale.set(1, 1, 0.75);
+    g.add(mound);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff6a1f }));
+    for (let i = 0; i < 6; i++) {
+      const e = glow.clone();
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 0.25;
+      e.position.set(Math.cos(a) * r, 0.1 + Math.random() * 0.03, Math.sin(a) * r);
+      g.add(e);
+    }
+    g.position.set(at.x, 0, at.z);
+    this.scene.add(g);
+    return g;
+  }
+
+  // Ce point est-il à l'écran (devant la caméra, dans le cadre) ?
+  private onScreen(p: THREE.Vector3, margin = 1.05): boolean {
+    const v = this.v3.copy(p).project(this.camera);
+    if (v.z > 1 || v.z < -1) return false;
+    return Math.abs(v.x) < margin && Math.abs(v.y) < margin;
+  }
+
+  // Un villageois retrouve sa place et sa pose
+  private restore(p: Person): void {
+    const h = p.root.userData.home as { x: number; z: number; ry: number; pose: string; slow?: number };
+    p.root.position.set(h.x, 0, h.z);
+    p.root.rotation.y = h.ry;
+    p.root.userData.baseRy = h.ry;
+    p.root.userData.vanished = false;
+    p.root.userData.standing = false;
+    p.root.userData.moved = 0;
+    p.root.userData.crumbled = false;
+    p.def.slow = h.slow ?? 0.1;
+    p.lookAt = null;
+    p.play(h.pose, 0.4);
+  }
+
+  private villageLife(dt: number): void {
+    if (this.fb || this.rite || this.lens > 0.3) return;
+    const cam = this.camera.position;
+    const pp = this.player.pos;
+    const vill = Object.entries(this.world.people).filter(([id, p]) => /^v\d/.test(id) && p.root.userData.home) as [string, Person][];
+
+    // 1) les Brûlés battus se reforment de leurs cendres, quand personne ne regarde leur place
+    for (const r of [...this.returning]) {
+      const h = r.p.root.userData.home;
+      const home = this.v2.set(h.x, 1, h.z);
+      if (this.time < r.at || pp.distanceTo(home) < 7 || this.onScreen(home, 1.3)) continue;
+      this.returning.splice(this.returning.indexOf(r), 1);
+      if (r.ash) this.scene.remove(r.ash);
+      this.restore(r.p);
+      this.scene.add(r.p.root);
+      this.world.people[r.p.def.id] = r.p;
+    }
+
+    // 2) frapper un villageois paisible : ceux d'autour se lèvent et le regardent, en silence
+    const alarm = this.time < this.alarmUntil;
+    for (const [, p] of vill) {
+      const near = p.root.position.distanceTo(pp) < 16;
+      if (alarm && near && !p.root.userData.standing) {
+        p.root.userData.standing = true;
+        p.lookAt = null;
+        p.play('Idle_Loop', 0.8);
+      } else if (!alarm && p.root.userData.standing && !p.root.userData.moved && !this.onScreen(p.root.position)) {
+        this.restore(p);
+      }
+    }
+    if (!hasFlag('trunk')) return;
+
+    // 3) le fixer trop longtemps : un instant, on voit son vrai visage brûlé (tout le village avec lui)
+    let target: Person | null = null;
+    const fwd = this.camera.getWorldDirection(this.v1);
+    for (const [, p] of vill) {
+      if (!p.root.visible) continue;
+      const head = this.v3.copy(p.root.position).setY(p.root.userData.standing || !/Sitting|Crouch/.test(p.root.userData.home.pose) ? 1.5 : 1.0);
+      const to = head.sub(cam);
+      const d = to.length();
+      if (d > 14 || d < 1) continue;
+      if (to.normalize().dot(fwd) > 0.995) { target = p; break; }
+    }
+    if (target && target === this.stare.who) this.stare.t += dt;
+    else { this.stare.who = target; this.stare.t = 0; }
+    if (target && this.stare.t > 2.2 && this.time > this.stare.next && !this.lensTruth && this.mirror.raised < 0.3) {
+      this.stare.next = this.time + 40 + Math.random() * 25;
+      this.stare.t = 0;
+      const mask = this.camera.layers.mask;
+      this.camera.layers.enable(LAYER_TRUTH);
+      this.camera.layers.disable(LAYER_SEEN);
+      this.audio.sfx('stinger2', { gain: 0.45 });
+      this.audio.voiceMix('you see me', target.def.sex, { ghost: true, whisper: true, gain: 0.8, pan: this.panOf(target.root.position) });
+      this.shake = Math.max(this.shake, 0.12);
+      setTimeout(() => { if (!this.lensTruth) this.camera.layers.mask = mask; }, 150);
+    }
+
+    // 4) quand on ne regarde pas : un tabouret se vide, un villageois s'est rapproché
+    if (this.time > this.nextShift) {
+      this.nextShift = this.time + 18 + Math.random() * 14;
+      const cand = vill.filter(([, p]) => {
+        const d = p.root.position.distanceTo(pp);
+        return p.root.visible && !p.root.userData.moved && !p.root.userData.standing && d > 6 && d < 22 && !this.onScreen(p.root.position.clone().setY(1), 1.2);
+      });
+      if (cand.length) {
+        const [, p] = cand[Math.floor(Math.random() * cand.length)];
+        if (/Sitting|Crouch/.test(p.root.userData.home.pose)) {
+          p.root.userData.vanished = true; // le tabouret est vide
+          p.root.userData.moved = this.time;
+        } else {
+          const step = this.v2.copy(pp).sub(p.root.position).setY(0);
+          const d = step.length();
+          step.normalize().multiplyScalar(Math.min(1.6, d - 4.5));
+          if (step.length() > 0.4) {
+            p.root.position.add(step);
+            p.root.rotation.y = Math.atan2(pp.x - p.root.position.x, pp.z - p.root.position.z);
+            p.root.userData.baseRy = p.root.rotation.y;
+            p.root.userData.moved = this.time;
+          }
+        }
+      }
+    }
+    // ceux qui ont bougé reprennent leur place, sans être vus, au bout d'un moment
+    for (const [, p] of vill) {
+      const m = p.root.userData.moved as number;
+      if (!m || this.time - m < 25) continue;
+      const h = p.root.userData.home;
+      if (!this.onScreen(p.root.position.clone().setY(1), 1.2) && !this.onScreen(this.v2.set(h.x, 1, h.z), 1.2)) this.restore(p);
+    }
+
+    // 5) rarement : quand on lui tourne le dos, l'un d'eux se tient juste derrière Happy. Il ne fait rien. Il regarde.
+    if (hasFlag('kossi') && this.time > this.nextBehind && !this.grab && this.enemies.near(pp, 15) === 0) {
+      this.nextBehind = this.time + 100 + Math.random() * 60;
+      const behind = pp.clone().addScaledVector(this.player.forward(this.v2).clone(), -2.6);
+      const free = !this.world.colliders.some((b) => behind.x > b.min.x - 0.4 && behind.x < b.max.x + 0.4 && behind.z > b.min.z - 0.4 && behind.z < b.max.z + 0.4);
+      const cand = vill.filter(([, p]) => p.root.visible && !p.root.userData.moved && p.root.position.distanceTo(pp) < 30 && !this.onScreen(p.root.position.clone().setY(1), 1.2));
+      if (free && cand.length && !this.onScreen(behind.clone().setY(1), 1.3)) {
+        const [, p] = cand[Math.floor(Math.random() * cand.length)];
+        p.root.position.set(behind.x, 0, behind.z);
+        p.root.rotation.y = Math.atan2(pp.x - behind.x, pp.z - behind.z);
+        p.root.userData.baseRy = p.root.rotation.y;
+        p.root.userData.standing = true;
+        p.root.userData.moved = this.time;
+        p.lookAt = null;
+        p.play('Idle_Loop', 0.1);
+        this.audio.sfx('breath', { gain: 0.35, pan: this.panOf(behind) });
+      }
+    }
+  }
+
   private murmurs(): void {
     if (this.time < this.nextMurmur) return;
     this.nextMurmur = this.time + 5 + Math.random() * 9;

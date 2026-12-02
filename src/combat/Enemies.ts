@@ -29,6 +29,7 @@ export interface EnemyEvents {
   onLost?(e: Enemy): void;               // Happy s'est caché : il ne le voit plus
   onSpotted?(e: Enemy): void;            // il l'a retrouvé
   onCrumble?(e: Enemy): void;            // à terre, il retombe en cendres
+  onGone?(e: Enemy): void;               // il a quitté la scène (cendres ou fuite)
 }
 
 export interface PlayerSense {
@@ -367,7 +368,7 @@ export class Enemies {
       if (e.state === 'down') e.person.root.position.y = y;
     }
     // les disparus quittent la scène
-    for (const e of this.list.filter((x) => x.state === 'gone')) this.scene.remove(e.person.root);
+    for (const e of this.list.filter((x) => x.state === 'gone')) { this.scene.remove(e.person.root); this.events.onGone?.(e); }
     this.list = this.list.filter((x) => x.state !== 'gone');
   }
 

@@ -89,7 +89,7 @@ export interface PersonDef {
   azevi: boolean;     // mort lié à la malédiction
   truth?: 'same' | 'burnt' | 'wet'; // reflet dans le rétroviseur (par défaut : brûlé si Azévi, sinon le même)
   child?: boolean;    // enfant : tête plus grosse par rapport au corps
-  pose?: 'Idle_Loop' | 'Idle_Talking_Loop' | 'Sitting_Idle_Loop' | 'Crouch_Idle_Loop';
+  pose?: 'Idle_Loop' | 'Idle_Talking_Loop' | 'Sitting_Idle_Loop' | 'Sitting_Talking_Loop' | 'Crouch_Idle_Loop';
   slow?: number;      // vitesse de l'animation (les Azévi immobiles bougent à peine)
 }
 
@@ -100,6 +100,8 @@ export interface Person {
   play(name: string, fade?: number, once?: boolean): void;
   update(dt: number): void;
   voice: { pitch: number; rate: number }; // voix (bruits de paroles)
+  /** Où la tête regarde (seule la tête tourne, le corps garde sa pose) ; null : droit devant */
+  lookAt: THREE.Vector3 | null;
 }
 
 // ---------------------------------------------------------------- textures
@@ -335,7 +337,7 @@ function skinnedIn(root: THREE.Object3D): THREE.SkinnedMesh[] {
   return out;
 }
 
-function buildBody(models: Models, def: PersonDef, truth: boolean): { holder: THREE.Group; model: THREE.Object3D } | null {
+function buildBody(models: Models, def: PersonDef, truth: boolean): { holder: THREE.Group; model: THREE.Object3D; head?: THREE.Bone } | null {
   const src = models[`body-${def.sex}` as ModelName];
   if (!src) return null;
   const model = cloneSkinned(src);
@@ -453,8 +455,10 @@ function buildBody(models: Models, def: PersonDef, truth: boolean): { holder: TH
     o.layers.set(truth ? LAYER_TRUTH : LAYER_SEEN);
     if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = false; }
   });
-  return { holder, model };
+  return { holder, model, head };
 }
+
+const _up = new THREE.Vector3(0, 1, 0), _ax = new THREE.Vector3(), _q = new THREE.Quaternion(), _pq = new THREE.Quaternion();
 
 export function buildPerson(models: Models, def: PersonDef): Person | null {
   const seen = buildBody(models, def, false);
@@ -463,6 +467,8 @@ export function buildPerson(models: Models, def: PersonDef): Person | null {
   const root = new THREE.Group();
   root.add(seen.holder, truth.holder);
   const mixers = [new THREE.AnimationMixer(seen.model), new THREE.AnimationMixer(truth.model)];
+  const heads = [seen.head, truth.head].filter((h): h is THREE.Bone => !!h);
+  let headYaw = 0;
   let current = '';
   const person: Person = {
     def,
@@ -484,8 +490,27 @@ export function buildPerson(models: Models, def: PersonDef): Person | null {
       }
       current = name;
     },
+    lookAt: null,
     update(dt) {
       for (const mx of mixers) mx.update(dt * (def.slow ?? 1));
+      // la tête suit sa cible (jusqu'à ~70°), lentement : le corps, lui, ne bouge pas
+      let want = 0;
+      if (person.lookAt) {
+        const dx = person.lookAt.x - root.position.x, dz = person.lookAt.z - root.position.z;
+        let a = Math.atan2(dx, dz) - root.rotation.y;
+        a = Math.atan2(Math.sin(a), Math.cos(a));
+        want = Math.abs(a) < 2.3 ? THREE.MathUtils.clamp(a, -1.2, 1.2) : 0;
+      }
+      headYaw += (want - headYaw) * Math.min(1, dt * 2.2);
+      if (Math.abs(headYaw) < 1e-3) return;
+      for (const h of heads) {
+        const parent = h.parent;
+        if (!parent) continue;
+        parent.updateWorldMatrix(true, false);
+        parent.getWorldQuaternion(_pq);
+        _ax.copy(_up).applyQuaternion(_pq.invert());
+        h.quaternion.premultiply(_q.setFromAxisAngle(_ax, headYaw));
+      }
     },
   };
   person.play(def.pose ?? 'Idle_Loop');

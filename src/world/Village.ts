@@ -280,11 +280,34 @@ export function buildVillage(scene: THREE.Scene, models: Models): World {
       scene.add(m);
     }
   };
+  // Tabouret africain : une assise ronde légèrement creusée, une colonne sculptée (bagues), un socle rond
+  const stoolMat = new THREE.MeshStandardMaterial({ color: 0x5b3a22, roughness: 0.82, metalness: 0 });
+  stoolMat.name = 'az_wood_stool';
+  const stoolGeo = (() => {
+    const pts: THREE.Vector2[] = [];
+    const prof: [number, number][] = [
+      [0, 0], [0.15, 0], [0.155, 0.02], [0.13, 0.045], [0.075, 0.07], [0.06, 0.1], [0.085, 0.13], [0.06, 0.16],
+      [0.05, 0.2], [0.07, 0.235], [0.05, 0.27], [0.06, 0.3], [0.1, 0.33], [0.16, 0.355], [0.175, 0.375], [0.17, 0.39], [0.15, 0.392], [0.1, 0.383], [0, 0.38],
+    ];
+    for (const [r, y] of prof) pts.push(new THREE.Vector2(r, y));
+    const g = new THREE.LatheGeometry(pts, 14);
+    g.computeVertexNormals();
+    return g;
+  })();
+  const stool = (top: number): THREE.Mesh => {
+    const m = new THREE.Mesh(stoolGeo, stoolMat);
+    m.scale.set(1, top / 0.39, 1);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  };
   const place = (def: PersonDef, x: number, z: number, ry: number) => {
     const p = buildPerson(models, def);
     if (p) {
       p.root.position.set(x, 0, z);
       p.root.rotation.y = ry;
+      // sa place : un Brûlé battu y revient, reformé de ses cendres ; un villageois déplacé y retourne
+      p.root.userData.home = { x, z, ry, pose: def.pose ?? 'Idle_Loop', slow: def.slow };
       scene.add(p.root);
       people[def.id] = p;
     } else capsule(x, z, ry, def.azevi);
@@ -303,15 +326,30 @@ export function buildVillage(scene: THREE.Scene, models: Models): World {
     [-8, -4.4, 0, 'm', 'Idle_Loop'], [20, 16.6, 0.4, 'f', 'Idle_Loop'], [7, 23.4, -0.3, 'm', 'Idle_Loop'], [-23, -3.6, 0.2, 'f', 'Idle_Loop'],
     [-21.6, -3.9, -0.5, 'm', 'Sitting_Idle_Loop'], [28.5, 6.6, -0.7, 'f', 'Idle_Loop'], [31, 24.8, 0.4, 'm', 'Idle_Loop'],
     [-33, 8.6, 0.2, 'f', 'Sitting_Idle_Loop'], [-27, -18.6, 0.25, 'm', 'Idle_Loop'], [-25.4, -18.9, 0.1, 'f', 'Idle_Loop'],
-    // autour du feu de la place (ils regardent les flammes, personne ne mange)
-    [-2.2, 9.2, 1.6, 'm', 'Crouch_Idle_Loop'], [1.9, 9.6, -1.5, 'f', 'Crouch_Idle_Loop'], [-0.2, 11.6, 3.1, 'm', 'Crouch_Idle_Loop'], [0.3, 7.2, 0.1, 'f', 'Sitting_Idle_Loop'],
     // près de la lagune
     [-6, -44, 3.1, 'm', 'Idle_Loop'], [4, -44.5, 2.9, 'f', 'Idle_Loop'],
+    // le long des chemins et devant les cases : on les croise, ils ne disent rien
+    [-12, 12.5, 2.2, 'f', 'Idle_Loop'], [14, 18, -2.4, 'm', 'Idle_Loop'], [22, 2, -1.3, 'f', 'Idle_Loop'], [-30, 2, 1.2, 'm', 'Idle_Loop'],
+    [-5, 16, 2.8, 'f', 'Idle_Loop'], [6, 16.5, -2.9, 'm', 'Idle_Loop'], [16, -6, -0.6, 'f', 'Idle_Loop'],
   ];
+  // autour du feu de la place : huit habitants, chacun sur son petit tabouret, face aux flammes (personne ne mange)
+  for (let k = 0; k < 8; k++) {
+    const a = k * (Math.PI * 2) / 8 + 0.2;
+    const x = Math.sin(a) * 2.6, z = 9.4 + Math.cos(a) * 2.6;
+    villagers.push([x, z, Math.atan2(-x, 9.4 - z), k % 2 ? 'f' : 'm', k === 3 || k === 6 ? 'Sitting_Talking_Loop' : 'Sitting_Idle_Loop', 0.1]);
+  }
   villagers.forEach(([x, z, ry, sex, pose, slow], i) => {
     // chaque habitant a sa propre allure (tenue, coiffure, chaussures, visage, âge)
     const { elder, ...look } = randomLook(`azetin-v${i}`, sex);
     place({ id: `v${i}`, ...look, azevi: true, pose, slow: slow ?? (elder ? 0.08 : 0.12) }, x, z, ry);
+    // assis : un petit tabouret africain en bois sculpté, juste sous le bassin (27 cm derrière les pieds)
+    if (pose === 'Sitting_Idle_Loop' || pose === 'Sitting_Talking_Loop') {
+      const h = people[`v${i}`]?.def.height ?? 1.6;
+      const st = stool(0.41 * (h / 1.6));
+      st.position.set(x - Math.sin(ry) * 0.27, 0, z - Math.cos(ry) * 0.27);
+      st.rotation.y = ry + i;
+      scene.add(st);
+    }
   });
 
   // --- Feux et lampes : des flammes qui brûlent pour personne ---
@@ -375,7 +413,7 @@ export function buildVillage(scene: THREE.Scene, models: Models): World {
       // seuls les habitants proches s'animent ; au-delà du brouillard, ils sont cachés
       for (const p of Object.values(people)) {
         const far = p.root.position.distanceToSquared(cam) > 42 * 42;
-        p.root.visible = !far;
+        p.root.visible = !far && !p.root.userData.vanished;
         if (!far) p.update(dt);
       }
       flames.forEach((f, i) => (f.power = Math.min(1.6, this.flameScale[i])));
@@ -386,6 +424,12 @@ export function buildVillage(scene: THREE.Scene, models: Models): World {
         const base = (p.root.userData.baseRy ??= p.root.rotation.y) as number;
         const dx = cam.x - p.root.position.x, dz = cam.z - p.root.position.z;
         const near = dx * dx + dz * dz < 10 * 10;
+        // assis ou accroupis : seule la tête se tourne vers Happy, le corps reste face au feu
+        if (/Sitting|Crouch/.test(p.root.userData.home?.pose ?? '') && !p.root.userData.standing) {
+          p.lookAt = dx * dx + dz * dz < 13 * 13 ? cam : null;
+          continue;
+        }
+        p.lookAt = null;
         const target = near ? Math.atan2(dx, dz) : base;
         let d = target - p.root.rotation.y;
         d = Math.atan2(Math.sin(d), Math.cos(d));
