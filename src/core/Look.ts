@@ -54,7 +54,7 @@ class ComicEffect extends Effect {
         // traits fins sur les grosses cassures de lumière (pli d'un pagne, bord d'une ombre)
         float gx = lum(uv + vec2(t.x, 0.0)) - lum(uv - vec2(t.x, 0.0));
         float gy = lum(uv + vec2(0.0, t.y)) - lum(uv - vec2(0.0, t.y));
-        e = max(e, smoothstep(0.5, 1.0, length(vec2(gx, gy))) * 0.6);
+        e = max(e, smoothstep(0.7, 1.3, length(vec2(gx, gy))) * 0.25);
         // de loin, le trait s'efface (pas de gribouillis dans le brouillard) ; le ciel n'a pas de trait
         e *= 1.0 - smoothstep(far * 0.45, far, zc) * 0.75;
         // les illustrations sont plus claires que la nuit réelle : on ouvre un peu les ombres
@@ -65,13 +65,13 @@ class ComicEffect extends Effect {
         float ll = log2(1.0 + l * 8.0) * bands;
         float q = (floor(ll) + smoothstep(0.35, 0.65, fract(ll))) / bands;
         float lq = (exp2(q) - 1.0) / 8.0;
-        c *= mix(1.0, lq / max(l, 1e-4), 0.45 * smoothstep(0.03, 0.22, l));
+        c *= mix(1.0, lq / max(l, 1e-4), 0.2 * smoothstep(0.03, 0.22, l));
         // couleurs franches, comme à l'encre et à la gouache
-        c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.22));
+        c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.12));
         outputColor = vec4(mix(c, vec3(0.012, 0.008, 0.006), clamp(e * ink, 0.0, 0.92)), inputColor.a);
       }`, {
       attributes: EffectAttribute.DEPTH | EffectAttribute.CONVOLUTION,
-      uniforms: new Map([['ink', new THREE.Uniform(1)], ['bands', new THREE.Uniform(3.2)], ['far', new THREE.Uniform(70)], ['lift', new THREE.Uniform(1.3)]]),
+      uniforms: new Map([['ink', new THREE.Uniform(0.3)], ['bands', new THREE.Uniform(3.2)], ['far', new THREE.Uniform(70)], ['lift', new THREE.Uniform(1.3)]]),
     });
   }
 }

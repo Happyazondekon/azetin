@@ -191,7 +191,6 @@
 "Phone charging… #%": "Téléphone en charge… #%",
 "The calabash is empty. Refill it at the healer’s asen.": "La calebasse est vide. Remplis-la à l'asen du guérisseur.",
 "[An owl screeches somewhere in the dark]": "[Un hibou hurle quelque part dans le noir]",
-"The owl screams — something is coming. Hide: hold C  ·  or raise the mirror (right click)   #": "Le hibou crie — quelque chose arrive. Cache-toi : maintiens C  ·  ou lève le rétroviseur (clic droit)   #",
 "Happy: In the mirror… someone walked past behind me. Burning.": "Happy : Dans le miroir… quelqu'un est passé derrière moi. En feu.",
 "Happy: …It passed. Whatever it was.": "Happy : …C'est passé. Quoi que ce soit.",
 "Footsteps. Running. Behind you.": "Des pas. Qui courent. Derrière toi.",
@@ -415,7 +414,6 @@
 "Kossi: A stranger, at this hour? If your car broke down, bring me what you have first — your tools, your spare. Check your trunk.": "Kossi : Un étranger, à cette heure ? Si ta voiture est en panne, apporte-moi d'abord ce que tu as — tes outils, ta roue. Va voir ton coffre.",
 "A woman at a food stall watches you without blinking. A pot of akassa steams in front of her. — Happy: Not now. First I need to find someone who fixes tires.": "Une femme derrière un étal te regarde sans cligner des yeux. Une marmite d'akassa fume devant elle. — Happy : Pas maintenant. Je dois d'abord trouver quelqu'un qui répare les pneus.",
 "Happy: Just the road behind me. Nothing strange here… Maybe this only shows the truth near the villagers.": "Happy : Juste la route derrière moi. Rien d'étrange ici… Peut-être que ça ne montre la vérité que près des villageois.",
-"Footsteps. Running. Behind you. — Turn and strike it, or run back to the 4×4.": "Des pas. Qui courent. Derrière toi. — Retourne-toi et frappe, ou cours te réfugier dans le 4×4.",
 "Strike it: 3 hits make it flee. Or run to the 4×4.": "Frappe : 3 coups le font fuir. Ou cours jusqu'au 4×4.",
 "Lower the mirror — you cannot strike with it up": "Baisse le rétroviseur — impossible de frapper avec lui levé",
 "Next": "Suivant",
@@ -445,7 +443,6 @@
 "Hidden": "Caché",
 "Crouching": "Accroupi",
 "Happy: …It lost me. Stay low behind cover until it gives up.": "Happy : …Il m'a perdu de vue. Je reste baissé derrière quelque chose jusqu'à ce qu'il abandonne.",
-"Strike it: 3 hits bring it down. Or crouch (C) behind cover.": "Frappe : 3 coups le mettent à terre. Ou accroupis-toi (C) derrière un obstacle.",
 "TODAY": "AUJOURD'HUI",
 "The Road": "La route",
 "Azé-tin": "Azé-tin",
@@ -476,5 +473,13 @@
 "The old motorbike, without its inner tube now. The key is still in the ignition.": "La vieille moto, sans sa chambre à air maintenant. La clé est encore sur le contact.",
 "Enter": "Entrée",
 "Ending": "Fin",
-"Survive until dawn.": "Survis jusqu'à l'aube."
+"Survive until dawn.": "Survis jusqu'à l'aube.",
+"Keep it in the mirror — it comes apart": "Garde-le dans le rétroviseur — il se défait",
+"Or hold it in the mirror": "Ou tiens-le dans le rétroviseur",
+"Strike: 3 hits": "Frappe : 3 coups",
+"The owl screams — something is coming. Raise the mirror (right click)": "Le hibou crie — quelque chose arrive. Lève le rétroviseur (clic droit)",
+"Footsteps. Running. Behind you. — Strike it, or hold it in the mirror.": "Des pas. Qui courent. Derrière toi. — Frappe-le, ou tiens-le dans le rétroviseur.",
+"Kossi: I still need": "Kossi : il me manque encore",
+"the inner tube (the old motorbike, west)": "la chambre à air (la vieille moto, à l'ouest)",
+"the patch kit (Mama Dossi’s stall)": "le kit de rustines (l'étal de Mama Dossi)"
 }

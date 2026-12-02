@@ -20,6 +20,7 @@ export interface Enemy {
   lastSeen: THREE.Vector3; // où il a vu Happy pour la dernière fois
   lost: number;            // depuis combien de temps il ne le voit plus (s)
   heat: number;            // 0..1 : il s'embrase pendant l'élan (lisible avant le coup)
+  stare: number;           // depuis combien de temps Happy le tient dans le rétroviseur (s)
 }
 
 export interface EnemyEvents {
@@ -30,6 +31,7 @@ export interface EnemyEvents {
   onSpotted?(e: Enemy): void;            // il l'a retrouvé
   onCrumble?(e: Enemy): void;            // à terre, il retombe en cendres
   onGone?(e: Enemy): void;               // il a quitté la scène (cendres ou fuite)
+  onBanish?(e: Enemy): void;             // vu dans le rétroviseur trop longtemps : il se défait
 }
 
 export interface PlayerSense {
@@ -57,7 +59,7 @@ export class Enemies {
   ) {}
 
   private make(person: Person, pos: THREE.Vector3, state: EnemyState, fromOwl: boolean): Enemy {
-    return { person, pos, state, hits: 0, timer: 0, cooldown: 0, fromOwl, kb: new THREE.Vector3(), lastSeen: pos.clone(), lost: 0, heat: 0 };
+    return { person, pos, state, hits: 0, timer: 0, cooldown: 0, fromOwl, kb: new THREE.Vector3(), lastSeen: pos.clone(), lost: 0, heat: 0, stare: 0 };
   }
 
   spawn(at: THREE.Vector3, fromOwl: boolean, state: EnemyState = 'chase'): Enemy | null {
@@ -102,6 +104,27 @@ export class Enemies {
       e.timer = 0.6;
     }
     e.cooldown = 1.6;
+  }
+
+  // Le rétroviseur montre ce qu'il est vraiment : tenu dans le reflet, il se fige ; au bout de
+  // BANISH secondes, il se défait en cendres et n'attaque plus.
+  static readonly BANISH = 2.2;
+  mirrorGaze(dt: number, inView: (e: Enemy) => boolean): void {
+    for (const e of this.list) {
+      if (e.state === 'gone' || e.state === 'down' || e.state === 'flee' || e.state === 'grab') { e.stare = 0; continue; }
+      if (inView(e)) e.stare += dt;
+      else e.stare = Math.max(0, e.stare - dt * 2);
+      if (e.stare >= Enemies.BANISH) {
+        e.stare = 0;
+        e.hits = 3;
+        e.heat = 0;
+        e.kb.set(0, 0, 0);
+        e.state = 'down';
+        e.timer = 1.2;
+        e.person.play('Death01', 0.1, true);
+        this.events.onBanish?.(e);
+      }
+    }
   }
 
   // Coup de Happy : touche les Brûlés devant lui, à portée.
@@ -243,6 +266,17 @@ export class Enemies {
         e.lost += dt;
       }
       e.heat = e.state === 'windup' ? Math.min(1, e.heat + dt * 2.2) : Math.max(0, e.heat - dt * 3);
+      // tenu dans le rétroviseur : il se fige, tremble, et ne peut plus frapper
+      if (e.stare > 0.2 && e.state !== 'down' && e.state !== 'gone' && e.state !== 'grab' && e.state !== 'flee') {
+        if (e.state === 'windup') { e.state = 'chase'; e.person.play('Sprint_Loop'); }
+        e.heat = 0;
+        e.cooldown = Math.max(e.cooldown, 0.6);
+        const k = Math.min(1, e.stare / Enemies.BANISH);
+        e.person.root.position.set(e.pos.x + (Math.random() - 0.5) * 0.06 * k, 0, e.pos.z + (Math.random() - 0.5) * 0.06 * k);
+        e.person.root.visible = Math.random() > k * 0.35; // il « saute », comme une image qui se défait
+        continue;
+      }
+      if (!e.person.root.visible && !e.person.root.userData.vanished) e.person.root.visible = true;
 
       switch (e.state) {
         case 'stalk':

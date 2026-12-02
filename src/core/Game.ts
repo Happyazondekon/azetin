@@ -292,6 +292,10 @@ export class Game {
         this.returning.push({ p, at: this.time + 60 + Math.random() * 50, ash: this.ashes.get(p) ?? null });
         this.ashes.delete(p);
       },
+      onBanish: (e) => {
+        this.audio.voiceMix('aaah', e.person.def.sex, { ghost: true, gain: 0.7, rate: 0.5, pan: this.panOf(e.pos) });
+        this.hitsLanded++; // le joueur a compris : les conseils peuvent se taire
+      },
       onCrumble: (e) => {
         // un petit tas de cendres tièdes reste là où il est tombé
         const ash = this.ashPile(e.pos);
@@ -804,11 +808,12 @@ export class Game {
               this.line('kossi_why', 4);
               setTimeout(() => this.ask('Tell me how to save Azé-tin.', () => this.tellRite(), 'Nothing. Goodbye.', () => {}), 4200);
             } else if (hasFlag('repaired')) this.line('kossi_why', 4);
-            else if (story.pieces >= 1 && !hasFlag('kossiStory')) {
-              setFlag('kossiStory');
-              this.world.flameScale[0] = 0.5;
-              this.talk('kossi_story', () => (this.world.flameScale[0] = 1)); // l'histoire du feu, racontée à voix basse
-            } else this.line('kossi_nag', 5);
+            else {
+              // il manque encore une pièce : Kossi rappelle laquelle (son histoire viendra quand tout sera là)
+              this.line('kossi_nag', 5);
+              const left = !hasFlag('tube') ? 'the inner tube (the old motorbike, west)' : !hasFlag('patch') ? 'the patch kit (Mama Dossi’s stall)' : '';
+              if (left) setTimeout(() => this.hud.say(`${tr('Kossi: I still need')} ${tr(left)}.`, 5), 4200);
+            }
           }
         },
       },
@@ -3323,7 +3328,7 @@ export class Game {
     this.mirror.update(dt, wantMirror, this.camera.position, this.player.yaw, this.player.pitch);
     this.updateLens(dt, locked);
     // rétroviseur levé alors qu'il n'y a rien d'étrange à voir : Happy explique à quoi il sert (une seule fois)
-    if (this.mirror.raised > 0.8 && !this.mirrorQuip && !this.owlQte && !hasFlag('patch') && !hasFlag('sawDossi')) {
+    if (this.mirror.raised > 0.8 && !this.mirrorQuip && !this.owlQte && !hasFlag('patch') && !hasFlag('sawDossi') && this.enemies.near(this.player.pos, 18) === 0) {
       this.mirrorIdleT += dt;
       if (this.mirrorIdleT > 1.6) {
         this.mirrorQuip = true;
@@ -3426,6 +3431,17 @@ export class Game {
 
     // ---- Les Brûlés ; le 4×4 reste un refuge (ils n'osent pas approcher) ----
     if (!this.fb) this.enemies.update(dt, { pos: this.player.pos, crouching: this.player.crouching, moving: this.player.moving }, nearCar);
+    // le rétroviseur levé : un Brûlé tenu dans le reflet se fige, puis se défait
+    if (!this.fb && this.mirror.raised > 0.8) {
+      const mc = this.mirror.cam;
+      mc.updateMatrixWorld();
+      const pp = this.player.pos;
+      this.enemies.mirrorGaze(dt, (e) => {
+        if (e.pos.distanceTo(pp) > 16) return false;
+        const q = this.v3.copy(e.pos).setY(1.2).project(mc);
+        return q.z < 1 && Math.abs(q.x) < 0.92 && Math.abs(q.y) < 1;
+      });
+    } else if (!this.fb) this.enemies.mirrorGaze(dt, () => false);
     this.player.bodies = this.fb ? [] : this.enemies.bodies();
     this.hud.setStance(this.player.crouching && !this.fb, this.enemies.hiddenFromAll());
     // l'embrasement des Brûlés qui prennent leur élan
@@ -3451,14 +3467,14 @@ export class Game {
       q.t -= dt;
       const hiding = (this.input.down('KeyC') || this.input.down('ControlLeft')) && !this.input.down('KeyW') && !this.input.down('KeyS');
       if (hiding || this.mirror.raised > 0.8) q.ok = true;
-      this.hud.setPrompt(`The owl screams — something is coming. Hide: hold C  ·  or raise the mirror (right click)   ${Math.ceil(q.t)}`);
+      this.hud.setPrompt(`${tr('The owl screams — something is coming. Raise the mirror (right click)')}   ${Math.ceil(q.t)}`);
       if (q.t <= 0) {
         this.owlQte = null;
         if (q.ok) this.hud.say(this.mirror.raised > 0.5 ? 'Happy: In the mirror… someone walked past behind me. Burning.' : 'Happy: …It passed. Whatever it was.', 5);
         else {
           const behind = this.player.forward(this.v2).multiplyScalar(this.hitsLanded < 3 ? -18 : -13).add(this.player.pos);
           this.enemies.spawn(behind, true, 'chase');
-          this.hud.say('Footsteps. Running. Behind you. — Turn and strike it, or run back to the 4×4.', 5);
+          this.hud.say('Footsteps. Running. Behind you. — Strike it, or hold it in the mirror.', 5);
         }
       }
     }
@@ -3809,9 +3825,11 @@ export class Game {
       const pp = this.player.pos;
       const chaser = this.enemies.list.find((e) => (e.state === 'chase' || e.state === 'windup') && e.pos.distanceTo(pp) < 18);
       if (chaser) {
-        if (this.mirror.raised > 0.3) this.hud.coach('Right click', 'Lower the mirror — you cannot strike with it up');
-        else if (!this.viewmodel.current && story.inventory.includes('Tire iron')) this.hud.coach('Left click', 'Strike it: 3 hits bring it down. Or crouch (C) behind cover.', '1', 'Take the tire iron');
-        else this.hud.coach('Left click', 'Strike it: 3 hits bring it down. Or crouch (C) behind cover.');
+        // deux façons, pas plus : frapper, ou le tenir dans le rétroviseur jusqu'à ce qu'il se défasse
+        if (this.mirror.raised > 0.3) this.hud.coach('Right click', 'Keep it in the mirror — it comes apart');
+        else if (!this.viewmodel.current && story.inventory.includes('Tire iron')) this.hud.coach('Right click', 'Or hold it in the mirror', '1', 'Take the tire iron');
+        else if (story.inventory.includes('Rear-view mirror')) this.hud.coach('Right click', 'Or hold it in the mirror', 'Left click', 'Strike: 3 hits');
+        else this.hud.coach('Left click', 'Strike: 3 hits');
         return;
       }
     }
