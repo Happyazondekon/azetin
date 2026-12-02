@@ -48,6 +48,49 @@ const mat = {
   burnt: new THREE.MeshStandardMaterial({ color: 0x15100d, roughness: 1, emissive: 0x6a1c00, emissiveIntensity: 0.55 }),
 };
 
+// Bananier : un tronc et sept grandes feuilles arquées qui retombent (un seul maillage)
+function bananaPlant(): THREE.Object3D {
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {
+    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a)).normalize();
+    const i = pos.length / 3;
+    for (const v of [a, b, c, d]) { pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); }
+    idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  };
+  const H = 1.5;
+  for (let k = 0; k < 7; k++) {
+    const yaw = k * 2.4 + 0.3, dir = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), side = new THREE.Vector3(dir.z, 0, -dir.x);
+    const L = 1.5 + (k % 3) * 0.25, rise = 0.5 + (k % 2) * 0.3, y0 = H - 0.1 - (k % 3) * 0.12;
+    const at = (t: number) => dir.clone().multiplyScalar(t * L).add(new THREE.Vector3(0, y0 + Math.sin(t * Math.PI * 0.75) * rise - t * t * 0.7, 0));
+    for (let j = 0; j < 6; j++) {
+      const t0 = j / 6, t1 = (j + 1) / 6;
+      const w0 = Math.sin(Math.max(0.12, t0) * Math.PI) * 0.26, w1 = Math.sin(Math.max(0.12, t1) * Math.PI) * 0.26;
+      const p0 = at(t0), p1 = at(t1);
+      quad(p0.clone().addScaledVector(side, -w0), p1.clone().addScaledVector(side, -w1), p1.clone().addScaledVector(side, w1), p0.clone().addScaledVector(side, w0));
+    }
+  }
+  const leaves = new THREE.BufferGeometry();
+  leaves.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  leaves.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  leaves.setIndex(idx);
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(leaves, new THREE.MeshStandardMaterial({ color: '#3d6a26', roughness: 0.8, side: THREE.DoubleSide })));
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, H, 7), new THREE.MeshStandardMaterial({ color: '#5a5a2c', roughness: 0.95 }));
+  trunk.position.y = H / 2;
+  g.add(trunk);
+  return g;
+}
+
+// Canari : jarre de terre cuite (l'eau fraîche devant la case)
+function clayPot(): THREE.Object3D {
+  const pts = [[0, 0], [0.12, 0.01], [0.2, 0.08], [0.24, 0.2], [0.23, 0.34], [0.17, 0.46], [0.1, 0.54], [0.09, 0.6], [0.12, 0.64], [0.09, 0.64]].map(([r, y]) => new THREE.Vector2(r, y));
+  const geo = new THREE.LatheGeometry(pts, 14);
+  geo.computeVertexNormals();
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#5e2f1c', roughness: 0.9 })));
+  return g;
+}
+
 export function buildVillage(scene: THREE.Scene, models: Models): World {
   const colliders: THREE.Box3[] = [];
   const addBox = (minX: number, minZ: number, maxX: number, maxZ: number) =>
@@ -55,7 +98,44 @@ export function buildVillage(scene: THREE.Scene, models: Models): World {
   const addRect = (x: number, z: number, w: number, d: number) => addBox(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
 
   // Pose un modèle ; sinon un bloc gris de la taille donnée
+  // Arbres, herbes, buissons et bidons : des centaines de copies du même modèle. Au lieu d'un objet
+  // par copie, on les regroupe (une seule commande de dessin par morceau et par zone de 40 m).
+  const batched = new Set<ModelName>(['tr-coco', 'tr-mango', 'tr-neem', 'tr-bush', 'tr-grass', 'jerrycan']);
+  const batches = new Map<string, { mesh: THREE.Mesh; local: THREE.Matrix4; mats: THREE.Matrix4[]; shadow: boolean }>();
+  const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0);
+  const extra: Record<string, THREE.Object3D> = {};
+  const batch = (name: string, x: number, z: number, ry: number, scale: number): boolean => {
+    const src = (extra[name] ?? models[name as ModelName]);
+    if (!src) return false;
+    src.updateMatrixWorld(true);
+    const place = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), _q4.setFromAxisAngle(_y, ry), new THREE.Vector3(scale, scale, scale));
+    const cell = `${Math.floor(x / 40)},${Math.floor(z / 40)}`;
+    src.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const key = `${name}|${m.uuid}|${cell}`;
+      let b = batches.get(key);
+      if (!b) batches.set(key, (b = { mesh: m, local: m.matrixWorld.clone(), mats: [], shadow: name !== 'tr-grass' && name !== 'tr-bush' }));
+      b.mats.push(new THREE.Matrix4().multiplyMatrices(place, b.local));
+    });
+    return true;
+  };
+  const flushBatches = () => {
+    for (const b of batches.values()) {
+      const im = new THREE.InstancedMesh(b.mesh.geometry, b.mesh.material, b.mats.length);
+      b.mats.forEach((mm, i) => im.setMatrixAt(i, mm));
+      im.instanceMatrix.needsUpdate = true;
+      im.castShadow = b.shadow;
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      scene.add(im);
+    }
+    batches.clear();
+    void _m4;
+  };
+
   const put = (name: ModelName, x: number, z: number, ry = 0, scale = 1, recenter = false, fallback?: [number, number, number]) => {
+    if (!recenter && batched.has(name) && batch(name, x, z, ry, scale)) return null;
     const o = instance(models, name, scale, recenter);
     if (o) {
       o.position.set(x, 0, z);
@@ -262,10 +342,40 @@ export function buildVillage(scene: THREE.Scene, models: Models): World {
     put(name, x, z, pr() * 6.28, 0.8 + pr() * 0.4, false, [0.4, 6, 0.4]);
     addRect(x, z, 0.6, 0.6);
   }
-  for (let i = 0; i < 90; i++) {
-    const x = (pr() - 0.5) * 100, z = -44 + pr() * 120;
+  for (let i = 0; i < 240; i++) {
+    const x = (pr() - 0.5) * 110, z = -44 + pr() * 124;
     if (!free(x, z, 0.8)) continue;
     put(pr() < 0.4 ? 'tr-bush' : 'tr-grass', x, z, pr() * 6.28, 0.7 + pr() * 0.6, false);
+  }
+
+  // --- Comme sur les illustrations : la brousse serrée autour du village (silhouettes sur le ciel),
+  // des bananiers derrière les cases, des canaris (jarres de terre) devant les portes ---
+  extra.banana = bananaPlant();
+  extra.pot = clayPot();
+  const fr = rng(77);
+  for (let i = 0; i < 260; i++) {
+    // bandes hors des limites de marche : est, ouest et nord (au sud, la lagune reste ouverte)
+    const band = fr();
+    const x = band < 0.36 ? 72 + fr() * 26 : band < 0.72 ? -72 - fr() * 26 : (fr() - 0.5) * 190;
+    const z = band < 0.72 ? -50 + fr() * 165 : 95 + fr() * 24;
+    batch(fr() < 0.55 ? 'tr-coco' : fr() < 0.5 ? 'tr-mango' : 'tr-neem', x, z, fr() * 6.28, 0.9 + fr() * 0.6);
+    if (fr() < 0.6) batch(fr() < 0.5 ? 'banana' : 'tr-bush', x + (fr() - 0.5) * 6, z + (fr() - 0.5) * 6, fr() * 6.28, 0.9 + fr() * 0.5);
+  }
+  for (const [, hx, hz, , hs, w, d] of huts) {
+    // 2 à 4 bananiers autour de la case, 1 à 3 canaris près de la porte (côté sud)
+    for (let k = 0, n = 2 + Math.floor(fr() * 3); k < n; k++) {
+      const a = fr() * Math.PI * 2, rr = Math.max(w, d) * 0.5 * hs + 1.2 + fr() * 1.8;
+      const x = hx + Math.cos(a) * rr, z = hz + Math.sin(a) * rr;
+      if (z > hz + d * 0.4 && Math.abs(x - hx) < w * 0.6) continue; // pas devant la porte
+      if (!free(x, z, 0.6)) continue;
+      batch('banana', x, z, fr() * 6.28, 0.8 + fr() * 0.5);
+      addRect(x, z, 0.4, 0.4);
+    }
+    for (let k = 0, n = 1 + Math.floor(fr() * 3); k < n; k++) {
+      const x = hx + (fr() < 0.5 ? -1 : 1) * (w * 0.5 * hs + 0.2 + fr() * 0.4), z = hz + d * 0.5 * hs + 0.1 + fr() * 0.8;
+      if (!free(x, z, 0.3)) continue;
+      batch('pot', x, z, fr() * 6.28, 0.7 + fr() * 0.6);
+    }
   }
 
   // --- Habitants : apparence « vue » (calque 1) et « vérité » (calque 2, dans le rétroviseur) ---
@@ -318,7 +428,7 @@ export function buildVillage(scene: THREE.Scene, models: Models): World {
   // Mama Dossi, Azévi, derrière son comptoir
   place({ id: 'dossi', sex: 'f', height: 1.66, skin: '#5b3a26', top: 'robe', wax: ['#a8261c', '#f2c14e', '#1d3557'], gele: true, shoe: 'babouche', shoeColor: ['#d8cfb8', '#6a4a2a'], azevi: true, pose: 'Idle_Talking_Loop', slow: 0.7 }, 9, 6.0, 0);
   // Ayaba, 10 ans : morte noyée, pas brûlée (elle n'est pas Azévi). Elle attend Happy près de la stèle.
-  place({ id: 'ayaba', sex: 'f', height: 1.3, skin: '#4a2e1e', top: 'haut', wax: ['#e8e0cc', '#2a6f9f', '#f2c14e'], hair: 'braid01', azevi: false, truth: 'wet', child: true, shoe: 'none', pose: 'Idle_Loop' }, -1.6, 30.5, 0.3);
+  place({ id: 'ayaba', sex: 'f', height: 1.3, skin: '#4a2e1e', top: 'haut', wax: ['#1f4f8f', '#f2c14e', '#e8e0cc'], topWax: ['#d9d2c3', '#cfc8b8', '#c4bcab'], hair: 'braid01', azevi: false, truth: 'wet', child: true, shoe: 'none', pose: 'Idle_Loop' }, -1.6, 30.5, 0.3);
 
   // Les villageois d'Azé-tin (tous Azévi) : immobiles devant leurs cases, assis, accroupis autour d'un feu
   type V = [number, number, number, 'm' | 'f', PersonDef['pose'], number?];
@@ -385,6 +495,7 @@ export function buildVillage(scene: THREE.Scene, models: Models): World {
   for (const [x, z, sz] of [[36.5, -8.5, 0.35], [41, -3.5, 0.25], [34, -4, 0.2], [43, -9, 0.3]]) fx.add(new THREE.Vector3(x, 0.05, z), sz, { smoke: true, light: sz > 0.3 });
 
   let hazardT = 0;
+  flushBatches();
   return {
     colliders,
     bounds: { minX: -70, maxX: 70, minZ: -46, maxZ: 92 },
@@ -412,9 +523,14 @@ export function buildVillage(scene: THREE.Scene, models: Models): World {
     update(dt, t, cam) {
       // seuls les habitants proches s'animent ; au-delà du brouillard, ils sont cachés
       for (const p of Object.values(people)) {
-        const far = p.root.position.distanceToSquared(cam) > 42 * 42;
+        const d2 = p.root.position.distanceToSquared(cam);
+        const far = d2 > 42 * 42;
         p.root.visible = !far && !p.root.userData.vanished;
-        if (!far) p.update(dt);
+        if (far) continue;
+        // de loin, l'animation avance une image sur 2 ou 3, et l'habitant ne projette plus d'ombre
+        p.update(dt, d2 < 16 * 16 ? 1 : d2 < 28 * 28 ? 2 : 3);
+        const shadow = d2 < 22 * 22;
+        if (p.root.userData.shadow !== shadow) { p.root.userData.shadow = shadow; for (const m of p.meshes) m.castShadow = shadow; }
       }
       flames.forEach((f, i) => (f.power = Math.min(1.6, this.flameScale[i])));
       fx.update(dt, cam);

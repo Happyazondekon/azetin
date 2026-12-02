@@ -38,28 +38,37 @@ export class Menu {
     this.root = document.createElement('div');
     this.root.id = 'menu';
     this.root.innerHTML = `
-      <div class="menu-title">
-        <img class="menu-logo" src="${import.meta.env.BASE_URL}ui/logo.png" alt="AZETIN — The Last Healer">
+      <div class="m-col">
+        <h1 class="m-title">Azetin</h1>
+        <p class="m-sub">The Last Healer</p>
+        <p class="m-hook" data-t="Survive until dawn.">Survive until dawn.</p>
+        <div class="m-ends"></div>
+        <p class="menu-loading"></p>
+        <nav>
+          <button class="m-main" data-a="new"><span data-t="New game">New game</span><kbd data-t="Enter">Enter</kbd></button>
+          <button class="m-alt" data-a="continue"><span data-t="Continue">Continue</span></button>
+          <span class="m-links">
+            <button data-a="settings"><span data-t="Settings">Settings</span></button>
+            <button data-a="credits"><span data-t="Credits">Credits</span></button>
+          </span>
+        </nav>
+        <div class="m-foot">
+          <p class="m-langs"><button data-lang="en">English</button> · <button data-lang="fr">Français</button><span class="m-studio">HeyHappy Studio</span></p>
+        </div>
       </div>
-      <nav>
-        <button data-a="new">New game</button>
-        <button data-a="continue">Continue</button>
-        <button data-a="endings">Endings</button>
-        <button data-a="settings">Settings</button>
-        <button data-a="credits">Credits</button>
-      </nav>
-      <div class="menu-panel"></div>
-      <p class="menu-foot">HeyHappy Studio · Headphones recommended · Mouse and keyboard</p>`;
+      <div class="menu-panel"></div>`;
     parent.appendChild(this.root);
     this.panel = this.root.querySelector('.menu-panel')!;
     this.continueBtn = this.root.querySelector('[data-a="continue"]')!;
     this.setSave(hasSave);
     const relabel = () => {
-      this.root.querySelectorAll<HTMLButtonElement>('nav button').forEach((b) => { b.dataset.en ??= b.textContent ?? ''; b.textContent = tr(b.dataset.en); });
-      const foot = this.root.querySelector<HTMLElement>('.menu-foot')!; foot.dataset.en ??= foot.textContent ?? ''; foot.textContent = tr(foot.dataset.en);
+      this.root.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t!); });
+      this.root.querySelectorAll<HTMLElement>('.m-langs [data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === lang()));
+      this.renderEndings();
     };
     relabel();
     onLang(relabel);
+    this.root.querySelectorAll<HTMLElement>('.m-langs [data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang as 'en' | 'fr')));
 
     this.root.querySelectorAll<HTMLButtonElement>('nav button').forEach((b) => {
       b.addEventListener('click', () => {
@@ -70,16 +79,25 @@ export class Menu {
         else this.showPanel(a);
       });
     });
+    // Entrée : reprendre la partie s'il y en a une, sinon en commencer une
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'Enter' || this.root.classList.contains('hidden')) return;
+      const btn = !this.continueBtn.disabled ? this.continueBtn : this.root.querySelector<HTMLButtonElement>('[data-a="new"]')!;
+      if (!btn.disabled) btn.click();
+    });
+  }
+
+  // Les quatre fins, comme des cartes : celles qu'on a vues, et les autres (un indice)
+  private renderEndings(): void {
+    const seen = endingsSeen();
+    this.root.querySelector('.m-ends')!.innerHTML = ENDINGS.map((e) => seen.includes(e.id)
+      ? `<div class="m-end on"><small>${tr('Ending')} ${e.num}</small><b>${tr(e.title)}</b></div>`
+      : `<div class="m-end"><small>${tr('Ending')} ${e.num}</small><b>? ? ?</b></div>`).join('');
   }
 
   // Pendant le chargement : « Searching for network… » et les boutons de partie désactivés
   setLoading(text: string | null): void {
-    let el = this.root.querySelector<HTMLParagraphElement>('.menu-loading');
-    if (!el) {
-      el = document.createElement('p');
-      el.className = 'menu-loading';
-      this.root.querySelector('nav')!.before(el);
-    }
+    const el = this.root.querySelector<HTMLParagraphElement>('.menu-loading')!;
     el.textContent = text ? tr(text) : '';
     el.style.display = text ? 'block' : 'none';
     this.root.querySelector<HTMLButtonElement>('[data-a="new"]')!.disabled = !!text;
@@ -109,6 +127,7 @@ export class Menu {
 
   show(hasSave: boolean): void {
     this.setSave(hasSave);
+    this.renderEndings();
     this.panel.classList.remove('on');
     this.root.classList.remove('hidden');
   }

@@ -21,12 +21,13 @@ import { instance, type ModelName, type Models } from '../world/Assets';
 import { markEnding, endingsSeen } from '../ui/Endings';
 import { DEAD, DEAD_GOAL } from '../story/Dead';
 import { JOURNAL, logDialog } from '../story/Journal';
+import { CARDS, JOURNAL_CARD, cardImage, probeCards } from '../story/Cards';
 import { Credits } from '../ui/Credits';
 import { LAYER_SEEN, LAYER_TRUTH } from '../world/Village';
 import LINES from '../story/lines.json';
 import { tr, lang } from '../story/i18n';
 import { Look, savedQuality, type Quality } from './Look';
-import { buildPerson, randomLook, type Person } from '../world/People';
+import { buildPerson, randomLook, setTruthLive, uprightCanes, type Person } from '../world/People';
 import { story, resetStory, loadGame, saveGame, hasSave, hasFlag, setFlag, clearSave } from '../story/State';
 
 type Mode = 'menu' | 'playing' | 'paused' | 'dead' | 'cine';
@@ -90,6 +91,9 @@ export class Game {
   private nextShift = 0;
   private nextBehind = 0;
   private alarmUntil = 0;
+  // cartes illustrées : la file d'attente, et celle qui est à l'écran
+  private cards: { id: string; done?: () => void; force: boolean }[] = [];
+  private card: { id: string; done?: () => void; at: number } | null = null;
   private attackCd = 0;
   private lastHurt = -99;
   private shake = 0;
@@ -233,7 +237,7 @@ export class Game {
     });
 
     void this.init();
-    if (location.hash.includes('test')) (window as unknown as { game: Game }).game = this; // outil de test automatique
+    if (location.hash.includes('test')) Object.assign(window, { game: this, azBuild: (d: Parameters<typeof buildPerson>[1]) => buildPerson(this.models, d) }); // outil de test automatique
   }
 
   // Chargement des modèles Blender, puis construction du village
@@ -248,8 +252,8 @@ export class Game {
     this.buildTraces();
     this.hornbill = a2.hornbill;
     this.kaolinFx = new Sparks(this.scene, 'kaolin');
-    this.houngbo = buildPerson(models, { id: 'houngbo', sex: 'm', height: 1.93, skin: '#4a3224', top: 'robe', wax: ['#6a1a5a', '#c8a030', '#2a0e24'], shoe: 'babouche', shoeColor: ['#e0a526', '#7b2cbf'],
-      pants: '#2a0e24', beard: true, azevi: true, pose: 'Idle_Talking_Loop', slow: 0.6 });
+    this.houngbo = buildPerson(models, { id: 'houngbo', sex: 'm', height: 1.93, skin: '#4a3224', top: 'robe', wax: ['#3e0f3a', '#4f1749', '#c8a030'], pattern: 1, shoe: 'babouche', shoeColor: ['#e0a526', '#7b2cbf'],
+      pants: '#2a0e24', beard: true, fila: ['#2e0b2b', '#c8a030'], cane: true, azevi: true, pose: 'Idle_Talking_Loop', slow: 0.6 });
     if (this.houngbo) { this.houngbo.root.visible = false; this.scene.add(this.houngbo.root); }
     this.buildStatues();
     this.player = new Player(this.camera, this.world.colliders, this.world.bounds);
@@ -345,7 +349,7 @@ export class Game {
     flag.geometry.computeVertexNormals();
     zoo.add(flag);
     this.scene.add(zoo);
-    await this.warmup(this.scene);
+    await Promise.all([this.warmup(this.scene), probeCards()]);
     this.scene.remove(zoo);
     unboom();
     this.menu.setLoading(null);
@@ -609,6 +613,11 @@ export class Game {
     for (const st of fresh) setFlag('j_' + st.id);
     if (this.journalKnown < 0) { this.journalKnown = 0; return; } // à l'ouverture d'une sauvegarde : pas d'annonce
     const n = JOURNAL.filter((st) => st.known()).length;
+    // chaque page découverte a son image (une seule fois, dans l'ordre de l'histoire)
+    for (const st of fresh) {
+      const id = JOURNAL_CARD[st.id];
+      if (id && !hasFlag('card_' + id) && !this.cards.some((c) => c.id === id)) { setFlag('card_' + id); this.queueCard(id); }
+    }
     this.phone.notify('story', tr('What I know'), `${tr('New page')} · ${tr(fresh[0].title)}${fresh.length > 1 ? ` +${fresh.length - 1}` : ''} (${n}/${JOURNAL.length})`, 6);
     this.audio.sfx('ui_click', { gain: 0.35 });
   }
@@ -665,7 +674,7 @@ export class Game {
     if (story.pieces === 2 && !hasFlag('msgH')) setTimeout(() => this.unknownMessage(), 9000);
     this.advance(15);
     if (hasFlag('act1')) return; // la batterie (Acte II) : la suite vient avec le chef, à minuit
-    const left = [!hasFlag('tube') && 'an inner tube (the old moto-taxi, west)', !hasFlag('patch') && 'a patch kit (Mama Dossi’s stall)'].filter(Boolean);
+    const left = [!hasFlag('tube') && 'an inner tube (the old motorbike, west)', !hasFlag('patch') && 'a patch kit (Mama Dossi’s stall)'].filter(Boolean);
     this.setObjective(left.length ? `Bring Kossi two parts (${story.pieces}/2). Still missing: ${left.join(', ')}.` : 'Look at Mama Dossi in your mirror, then bring the parts back to Kossi.');
   }
 
@@ -720,7 +729,7 @@ export class Game {
         use: () => {
           if (!hasFlag('ayaba')) {
             setFlag('ayaba');
-            this.talk('ayaba_1');
+            this.queueCard('intro-ayaba', () => this.talk('ayaba_1'));
             this.walk('ayaba', [new THREE.Vector3(-2.3, 0, 22), new THREE.Vector3(-3.4, 0, 14.5), new THREE.Vector3(-12.5, 0, 10.2)]);
             this.setObjective('Follow the girl to the vulcanizer’s workshop.');
           } else if (!hasFlag('sawDossi') && hasFlag('dossi')) {
@@ -752,7 +761,7 @@ export class Game {
             }
             this.talk('kossi_1');
             this.advance(20);
-            this.setObjective('Bring Kossi two parts: an inner tube (the old moto-taxi, west) and a patch kit (Mama Dossi’s stall).');
+            this.setObjective('Bring Kossi two parts: an inner tube (the old motorbike, west) and a patch kit (Mama Dossi’s stall).');
           } else if (story.pieces >= 2 && !hasFlag('act1') && !hasFlag('sawDossi')) {
             this.line('kossi_nag', 4);
             this.hud.say('Kossi: Mama Dossi… did you really look at her? Turn your back to her and raise your mirror (right click).', 6);
@@ -766,7 +775,7 @@ export class Game {
               this.setObjective('Act II — Bring power from the old fuel station (east of the village).');
             };
             // l'histoire du feu n'est jamais ratée : Kossi la raconte avant d'envoyer Happy à la station
-            if (!hasFlag('kossiStory')) { setFlag('kossiStory'); this.talk('kossi_story', act1); }
+            if (!hasFlag('kossiStory')) { setFlag('kossiStory'); this.talk('kossi_story', () => { this.checkJournal(); this.flushCards(act1); }); }
             else act1();
           } else if (story.pieces >= 3 && !hasFlag('repaired')) {
             if (!hasFlag('act2')) {
@@ -805,10 +814,10 @@ export class Game {
       },
       {
         pos: p.zem, range: 2.6,
-        label: () => (hasFlag('tube') ? null : 'Search the abandoned moto-taxi'),
+        label: () => (hasFlag('tube') ? null : 'Search the old motorbike'),
         use: () => {
           if (!hasFlag('kossi')) {
-            this.hud.say('An abandoned moto-taxi. Its plate is melted. Someone left in a hurry… ten years ago.', 6);
+            this.hud.say('An old abandoned motorbike. I should find an inner tube on it. Its plate is melted… someone left in a hurry, ten years ago.', 6);
             return;
           }
           setFlag('tube');
@@ -948,7 +957,7 @@ export class Game {
       look(41.6, -6.4, 'Look at the cashier’s hut', 'The station’s cashier hut, burnt to the frame. Jerrycans, hundreds of them, melted together.', 2.6),
       look(32.5, -6, 'Look at the pumps', 'Two fuel pumps, split open by the heat. The counters stopped at the same number.', 2.6),
       look(0, -44, 'Look at the lagoon', 'The lagoon is perfectly still. In the water, the village is full of lights… and people dancing.', 3.2, 'whispers'),
-      look(-30, 13.2, () => (hasFlag('tube') ? 'Look at the moto-taxi' : null), 'The moto-taxi, without its inner tube now. The key is still in the ignition.', 2.4),
+      look(-30, 13.2, () => (hasFlag('tube') ? 'Look at the old motorbike' : null), 'The old motorbike, without its inner tube now. The key is still in the ignition.', 2.4),
     );
     // les gens de cendre (Acte II)
     this.statues.forEach((st, i) => list.push({
@@ -996,6 +1005,13 @@ export class Game {
 
   // PROLOGUE — LA ROUTE : radio, appel à maman, le hibou dans le pare-brise, le pneu éclate
   private prologue(): void {
+    // la première page : Happy sur la route du village de son père
+    this.mode = 'cine';
+    this.director.fadeTo(1, 0);
+    this.queueCard('intro-road', () => this.prologueDrive(), true);
+  }
+
+  private prologueDrive(): void {
     const car = this.world.car;
     this.mode = 'cine';
     this.viewmodel.equip(null);
@@ -1075,6 +1091,16 @@ export class Game {
         if (done) return;
         done = true;
         car?.remove(owl);
+        // la deuxième page : la panne devant le panneau, puis l'Acte I
+        this.queueCard('intro-owl', () => this.prologueEnd(car, home), true);
+      },
+    };
+    this.director.play(scene);
+  }
+
+  private prologueEnd(car: THREE.Object3D | null | undefined, home: { p: THREE.Vector3; r: number } | null): void {
+    {
+      {
         this.world.hazardsOn = true;
         if (car && home) { car.position.copy(home.p); car.rotation.y = home.r; }
         this.audio.loop('car_drive', 0);
@@ -1091,9 +1117,8 @@ export class Game {
         setTimeout(() => this.hud.say('[Pitch dark. You can’t see your own hands. Take out your phone — press Tab.]', 6), 6500);
         this.nextOwl = this.time + 40;
         this.save();
-      },
-    };
-    this.director.play(scene);
+      }
+    }
   }
 
   // Fin de l'Acte 1 : les feux du village s'éteignent un à un ; les hiboux crient
@@ -1623,8 +1648,8 @@ export class Game {
       // la lumière chaude d'une fin d'après-midi, de face : on doit voir les visages
       // (jamais de nouvelle lumière : les lueurs du réservoir de lumières, sinon tous les shaders se recompilent)
       glows.push(w.fx.addGlow(new THREE.Vector3(3.5, 4.5, -10.5), 0xffc48a, 90, 26), w.fx.addGlow(new THREE.Vector3(-4, 3, -15), 0xff8a4a, 40, 18));
-      const ag = buildPerson(this.models, { id: 'agossou_fb', sex: 'm', height: 1.74, skin: '#3a2618', top: 'bomba', wax: ['#efe9dc', '#d8d0c0', '#c8bfae'],
-        pants: '#e8e2d4', beard: true, azevi: false, pose: 'Idle_Talking_Loop' });
+      const ag = buildPerson(this.models, { id: 'agossou_fb', sex: 'm', height: 1.74, skin: '#3a2618', top: 'bomba', wax: ['#d6cfbf', '#c9c1b0', '#b9b09d'], hair: 'short02', hairColor: '#d8d3c8',
+        pants: '#cfc8b8', beard: true, azevi: false, pose: 'Idle_Talking_Loop' });
       if (ag) { ag.root.position.set(0, 0, -17.6); ag.root.rotation.y = 0; this.scene.add(ag.root); added.push(ag.root); people.push(ag); }
       const men = [V(-2.6, 0, -12.5), V(-1.2, 0, -11.8)].map((p, i) => {
         const { elder: _e, ...look } = randomLook(`saw${i}`, 'm');
@@ -1823,8 +1848,8 @@ export class Game {
     const h = this.houngbo;
     if (h) { h.root.position.set(-6.5, 0, 5.5); h.root.rotation.y = throneRy; h.root.visible = true; h.play('Sitting_Talking_Loop', 0.2); }
     // Dah Agossou, en blanc, à l'écart, qui regarde les fûts
-    const agossou = buildPerson(this.models, { id: 'agossou', sex: 'm', height: 1.74, skin: '#3a2618', top: 'bomba', wax: ['#efe9dc', '#d8d0c0', '#c8bfae'],
-      pants: '#e8e2d4', beard: true, azevi: false, pose: 'Idle_Loop' });
+    const agossou = buildPerson(this.models, { id: 'agossou', sex: 'm', height: 1.74, skin: '#3a2618', top: 'bomba', wax: ['#d6cfbf', '#c9c1b0', '#b9b09d'], hair: 'short02', hairColor: '#d8d3c8',
+      pants: '#cfc8b8', beard: true, azevi: false, pose: 'Idle_Loop' });
     if (agossou) {
       agossou.root.position.set(13, 0, 7.5);
       agossou.root.rotation.y = Math.atan2(25, -12.5);
@@ -2396,7 +2421,7 @@ export class Game {
   // L'illustration de chaque fin (rendue dans Blender)
   private endingPic(title: string): string {
     const id = title.includes('IV') ? 'healer' : title.includes('III') ? 'ashes' : title.includes('II') ? 'azevi' : 'survivor';
-    return `photos/end-${id}.jpg`;
+    return cardImage(`ending-${id}`) ?? `photos/end-${id}.jpg`;
   }
 
   private async finalScreen(title: string, lines: string[], dawn = false, restart = false): Promise<void> {
@@ -2915,7 +2940,7 @@ export class Game {
     const k = w.people['kossi'];
     if (k) { k.root.position.set(-6.5, 0, 12.5); k.root.rotation.y = Math.atan2(6.5, -3.1); k.play('Idle_Talking_Loop'); people.push(k); }
     // Dah Agossou, en blanc, bénit la fête près des tambours
-    const ag = buildPerson(this.models, { id: 'agossou-joy', sex: 'm', height: 1.74, skin: '#3a2618', top: 'bomba', wax: ['#efe9dc', '#d8d0c0', '#c8bfae'], pants: '#e8e2d4', beard: true, azevi: false, pose: 'Idle_Loop' });
+    const ag = buildPerson(this.models, { id: 'agossou-joy', sex: 'm', height: 1.74, skin: '#3a2618', top: 'bomba', wax: ['#d6cfbf', '#c9c1b0', '#b9b09d'], hair: 'short02', hairColor: '#d8d3c8', pants: '#cfc8b8', beard: true, azevi: false, pose: 'Idle_Loop' });
     if (ag) { ag.root.position.set(4.5, 0, 14.5); ag.root.rotation.y = Math.atan2(-4.5, -5.1); ag.play('Interact'); this.scene.add(ag.root); props.push(ag.root); people.push(ag); }
     // les tambours et les fanions jaune-vert-rouge
     for (const [x, z, sc] of [[2.6, 12.8, 1], [3.4, 12.1, 0.85]]) {
@@ -3056,13 +3081,27 @@ export class Game {
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
     this.time += dt;
+    // les deux ombres dynamiques (lune, flash) se recalculent une image sur deux, chacune son tour
+    this.frameNo++;
+    const moonSh = this.world.sky.moon.shadow;
+    moonSh.autoUpdate = this.flash.shadow.autoUpdate = false;
+    moonSh.needsUpdate = this.frameNo % 2 === 0 || !moonSh.map;
+    this.flash.shadow.needsUpdate = this.frameNo % 2 === 1 || !this.flash.shadow.map;
+    setTruthLive(this.camera.layers.isEnabled(LAYER_TRUTH) || this.mirror.raised > 0 || this.mode === 'cine' || !!this.fb);
     this.world.update(dt, this.time, this.camera.position);
+    uprightCanes();
     this.adaptQuality(dt);
     // au menu : le coucher du soleil ; en jeu : l'heure de l'histoire
     this.world.sky.update(this.mode === 'menu' ? 19 * 60 + 6 : story.minutes, this.camera);
 
     this.audio.loop('theme', this.mode === 'menu' ? 0.75 : 0, 'music/theme.mp3');
-    if (this.mode === 'menu') this.updateMenuCamera();
+    // une carte illustrée en attente s'ouvre dès que le jeu le permet (jamais au milieu d'un dialogue ou d'une cinématique)
+    if (!this.card && this.cards.length) {
+      const c = this.cards[0];
+      if (c.force || (this.mode === 'playing' && !this.dlg && !this.phone.viewerOpen && !this.grab && !this.qte)) { this.cards.shift(); this.openCard(c); }
+    }
+    if (this.card) this.updateCard();
+    else if (this.mode === 'menu') this.updateMenuCamera();
     else if (this.mode === 'playing') {
       if (this.phone.viewerOpen) this.hud.setPrompt(null); // lecture d'une preuve : tout est figé
       else if (this.dlg) this.updateDialog(dt);
@@ -3102,6 +3141,7 @@ export class Game {
 
   // Qualité automatique : si l'ordinateur peine (moins de ~28 images/s), on baisse la résolution de rendu ;
   // s'il est à l'aise, on la remonte. Les ombres sautent en dernier recours.
+  private frameNo = 0;
   private perfAcc = 0;
   private perfN = 0;
   private pixelRatio = Math.min(devicePixelRatio, 1.5);
@@ -3148,7 +3188,9 @@ export class Game {
     const f = this.world.menuFocus;
     const a = 0.55 + Math.sin(this.time * 0.05) * 0.35;
     this.camera.position.set(f.x + Math.sin(a) * 8.5, 1.5 + Math.sin(this.time * 0.13) * 0.15, f.z + Math.cos(a) * 8.5);
-    this.camera.lookAt(f);
+    // le 4×4 et le panneau à droite de l'écran : la colonne du menu occupe la gauche
+    const dx = f.x - this.camera.position.x, dz = f.z - this.camera.position.z, l = Math.hypot(dx, dz) || 1;
+    this.camera.lookAt(f.x + (dz / l) * 4.3, f.y, f.z - (dx / l) * 4.3);
     this.lightsOff();
     this.mirror.raised = 0;
   }
@@ -3537,6 +3579,40 @@ export class Game {
   // Murmures : les Azévi proches chuchotent quand Happy passe (et parfois, de loin, des voix sans corps)
   // ---------- La vie (morte) du village ----------
 
+  // ---------- Cartes illustrées ----------
+
+  /** Met une carte en file. Sans image (pas encore dessinée), on passe directement à la suite. */
+  private queueCard(id: string, done?: () => void, force = false): void {
+    if (!CARDS[id] || !cardImage(id)) { done?.(); return; }
+    this.cards.push({ id, done, force });
+  }
+
+  /** Montre tout de suite les cartes en attente, puis continue (après le récit de Kossi, par exemple) */
+  private flushCards(after: () => void): void {
+    if (!this.cards.length) { after(); return; }
+    for (const c of this.cards) c.force = true;
+    this.cards.push({ id: '', done: after, force: true });
+  }
+
+  private openCard(c: { id: string; done?: () => void }): void {
+    if (!c.id) { c.done?.(); return; }
+    const card = CARDS[c.id];
+    this.card = { id: c.id, done: c.done, at: performance.now() };
+    this.hud.setPrompt(null);
+    this.hud.showCard(card.header, card.title, card.caption, cardImage(c.id)!);
+    this.audio.sfx('stinger3', { gain: 0.28 });
+  }
+
+  private updateCard(): void {
+    const c = this.card!;
+    const next = this.input.wasPressed('KeyE') || this.input.wasPressed('Space') || this.input.wasPressed('Enter') || this.input.leftClicked;
+    if (!next || performance.now() - c.at < 900) return;
+    this.card = null;
+    this.hud.hideCard();
+    this.audio.sfx('ui_click', { gain: 0.4 });
+    c.done?.();
+  }
+
   private ashPile(at: THREE.Vector3): THREE.Object3D {
     const g = new THREE.Group();
     const mat = new THREE.MeshStandardMaterial({ color: 0x1c1916, roughness: 1 });
@@ -3800,6 +3876,7 @@ export class Game {
       setFlag('sawDossi');
       this.line('happy_mirror_dossi', 6);
       this.scare('stinger1');
+      setTimeout(() => this.queueCard('dossi-mirror'), 1400);
       // l'idée : si le miroir montre la vérité, l'objectif du téléphone aussi
       setTimeout(() => {
         if (this.mode !== 'playing') return;

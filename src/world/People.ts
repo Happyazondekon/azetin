@@ -77,6 +77,9 @@ export interface PersonDef {
   skin: string;
   top: 'bomba' | 'chemise' | 'robe' | 'haut'; // coupes cousues pour les deux sexes (robe homme = boubou long)
   wax: [string, string, string]; // couleurs du pagne
+  topWax?: [string, string, string]; // couleurs du haut, si différent du pagne (Ayaba : haut blanc, pagne bleu)
+  fila?: [string, string];  // bonnet d'homme (fila) : couleur, liseré
+  cane?: boolean;      // canne de chef
   pattern?: number;   // motif du tissu (0-5), sinon tiré des couleurs
   pants?: string;     // couleur du pantalon (hommes)
   hair?: HairId;
@@ -98,7 +101,10 @@ export interface Person {
   root: THREE.Group;                 // à placer dans la scène (regarde vers +Z)
   mixers: THREE.AnimationMixer[];    // vu + vérité, toujours synchronisés
   play(name: string, fade?: number, once?: boolean): void;
-  update(dt: number): void;
+  /** lod : 1 = chaque image, 2 ou 3 = l'animation n'avance qu'une image sur 2 ou 3 (habitants lointains) */
+  update(dt: number, lod?: number): void;
+  /** maillages du corps « vu » (pour couper leurs ombres de loin) */
+  meshes: THREE.Mesh[];
   voice: { pitch: number; rate: number }; // voix (bruits de paroles)
   /** Où la tête regarde (seule la tête tourne, le corps garde sa pose) ; null : droit devant */
   lookAt: THREE.Vector3 | null;
@@ -337,6 +343,18 @@ function skinnedIn(root: THREE.Object3D): THREE.SkinnedMesh[] {
   return out;
 }
 
+const FILA_Y = 0.155, FILA_Z = 0.01;
+const canes: THREE.Object3D[] = [];
+const _cq = new THREE.Quaternion();
+/** les cannes restent verticales, quelle que soit la pose de la main */
+export function uprightCanes(): void {
+  for (const c of canes) {
+    if (!c.parent) continue;
+    c.parent.getWorldQuaternion(_cq);
+    c.quaternion.copy(_cq.invert());
+  }
+}
+
 function buildBody(models: Models, def: PersonDef, truth: boolean): { holder: THREE.Group; model: THREE.Object3D; head?: THREE.Bone } | null {
   const src = models[`body-${def.sex}` as ModelName];
   if (!src) return null;
@@ -394,7 +412,6 @@ function buildBody(models: Models, def: PersonDef, truth: boolean): { holder: TH
     for (const sm of skinnedIn(clone)) {
       sm.bind(new THREE.Skeleton(sm.skeleton.bones.map((bn) => bones[bn.name] ?? bn), sm.skeleton.boneInverses), sm.bindMatrix);
       sm.material = over() ?? material(sm.material as THREE.MeshStandardMaterial);
-      sm.frustumCulled = false;
       body.parent!.add(sm);
     }
   };
@@ -406,10 +423,10 @@ function buildBody(models: Models, def: PersonDef, truth: boolean): { holder: TH
     body.getWorldScale(sc);
     const pants = new THREE.SkinnedMesh(legShell(body, 0.014 / (sc.y || 1), def.id), over() ?? new THREE.MeshStandardMaterial({ color: def.pants ?? '#2f2a24', roughness: 0.95, normalMap: weaveNormal(), normalScale: new THREE.Vector2(0.5, 0.5) }));
     pants.bind(body.skeleton, body.bindMatrix);
-    pants.frustumCulled = false;
     body.parent!.add(pants);
   }
-  attach(`top-${def.top}-${def.sex}`, (m) => (/Bouton/.test(m.name) ? new THREE.MeshStandardMaterial({ color: '#ece6d4' }) : cloth()));
+  const topCloth = () => (def.topWax ? new THREE.MeshStandardMaterial({ map: waxTexture(def.topWax, def.pattern), normalMap: weaveNormal(), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.92, side: THREE.DoubleSide }) : cloth());
+  attach(`top-${def.top}-${def.sex}`, (m) => (/Bouton/.test(m.name) ? new THREE.MeshStandardMaterial({ color: '#ece6d4' }) : topCloth()));
   const hc = def.hairColor ?? '#1d1410';
   const hair = def.hair && (HAIR_OK[def.sex].includes(def.hair) ? def.hair : HAIR_OK[def.sex][0]);
   // cheveux mats (sous la torche, des cheveux brillants paraissent gris)
@@ -420,7 +437,6 @@ function buildBody(models: Models, def: PersonDef, truth: boolean): { holder: TH
     body.getWorldScale(sc);
     const cap = new THREE.SkinnedMesh(capShell(body, 0.0015 / (sc.y || 1), def.sex), over() ?? new THREE.MeshStandardMaterial({ color: def.hairColor ? new THREE.Color('#24180f') : new THREE.Color(hc).multiplyScalar(0.22), roughness: 1, normalMap: weaveNormal(), normalScale: new THREE.Vector2(1.2, 1.2) }));
     cap.bind(body.skeleton, body.bindMatrix);
-    cap.frustumCulled = false;
     body.parent!.add(cap);
   }
   if (def.beard) attach('hair-beard', hairMat);
@@ -442,6 +458,44 @@ function buildBody(models: Models, def: PersonDef, truth: boolean): { holder: TH
     head.add(hat);
   }
 
+  // fila (bonnet du chef) : un cylindre de tissu légèrement évasé, posé sur la tête
+  if (def.fila && head) {
+    model.updateMatrixWorld(true);
+    const s = new THREE.Vector3();
+    head.getWorldScale(s);
+    const g = new THREE.Group();
+    const felt = over() ?? new THREE.MeshStandardMaterial({ color: def.fila[0], roughness: 0.95, normalMap: weaveNormal(), normalScale: new THREE.Vector2(0.8, 0.8) });
+    const band = over() ?? new THREE.MeshStandardMaterial({ color: def.fila[1], roughness: 0.6, metalness: 0.3 });
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.098, 0.105, 20), felt);
+    top.position.y = 0.052;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.022, 20), band);
+    rim.position.y = 0.012;
+    g.add(top, rim);
+    g.position.set(0, FILA_Y, FILA_Z).divideScalar(s.y || 1);
+    g.rotation.x = -0.12;
+    g.scale.setScalar(1 / (s.y || 1));
+    g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+    head.add(g);
+  }
+  // canne de chef, tenue dans la main droite
+  const hand = bones['hand_r'];
+  if (def.cane && hand) {
+    model.updateMatrixWorld(true);
+    const s = new THREE.Vector3();
+    hand.getWorldScale(s);
+    const wood = over() ?? new THREE.MeshStandardMaterial({ color: '#3a2414', roughness: 0.7 });
+    const cane = new THREE.Group();
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.011, 1.05, 8), wood);
+    stick.position.y = -0.48;
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), over() ?? new THREE.MeshStandardMaterial({ color: '#c8a030', roughness: 0.4, metalness: 0.6 }));
+    knob.position.y = 0.05;
+    cane.add(stick, knob);
+    cane.scale.setScalar(1 / (s.y || 1));
+    cane.userData.cane = true;
+    hand.add(cane);
+    canes.push(cane);
+  }
+
   // enfant : la tête grossit par rapport au corps (appliqué dans updateMatrix, les animations ne l'annulent pas)
   if (def.child && head) {
     const k = new THREE.Vector3(1.3, 1.3, 1.3), tmp = new THREE.Vector3();
@@ -453,10 +507,15 @@ function buildBody(models: Models, def: PersonDef, truth: boolean): { holder: TH
 
   model.traverse((o) => {
     o.layers.set(truth ? LAYER_TRUTH : LAYER_SEEN);
-    if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = false; }
+    if ((o as THREE.Mesh).isMesh) o.castShadow = true;
   });
   return { holder, model, head };
 }
+
+// Le corps « vérité » (ce que montrent le rétroviseur et la lentille) n'a besoin d'être animé
+// que lorsqu'on le regarde : le reste du temps, il rattrape son retard quelques fois par seconde.
+let truthLive = true;
+export function setTruthLive(on: boolean): void { truthLive = on; }
 
 const _up = new THREE.Vector3(0, 1, 0), _ax = new THREE.Vector3(), _q = new THREE.Quaternion(), _pq = new THREE.Quaternion();
 
@@ -467,7 +526,11 @@ export function buildPerson(models: Models, def: PersonDef): Person | null {
   const root = new THREE.Group();
   root.add(seen.holder, truth.holder);
   const mixers = [new THREE.AnimationMixer(seen.model), new THREE.AnimationMixer(truth.model)];
-  const heads = [seen.head, truth.head].filter((h): h is THREE.Bone => !!h);
+  const heads = [seen.head, truth.head];
+  const pend = [0, 0];
+  let frame = def.id.length; // décalé d'un habitant à l'autre : pas tous la même image
+  const meshes: THREE.Mesh[] = [];
+  seen.model.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
   let headYaw = 0;
   let current = '';
   const person: Person = {
@@ -491,8 +554,18 @@ export function buildPerson(models: Models, def: PersonDef): Person | null {
       current = name;
     },
     lookAt: null,
-    update(dt) {
-      for (const mx of mixers) mx.update(dt * (def.slow ?? 1));
+    meshes,
+    update(dt, lod = 1) {
+      const k = dt * (def.slow ?? 1);
+      // corps vu : chaque image de près, une image sur 2 ou 3 de loin
+      pend[0] += k;
+      frame++;
+      const stepSeen = lod <= 1 || frame % lod === 0;
+      if (stepSeen) { mixers[0].update(pend[0]); pend[0] = 0; }
+      // corps vérité : en direct quand on le regarde, sinon environ 4 fois par seconde
+      pend[1] += k;
+      const stepTruth = truthLive || pend[1] > 0.25;
+      if (stepTruth) { mixers[1].update(pend[1]); pend[1] = 0; }
       // la tête suit sa cible (jusqu'à ~70°), lentement : le corps, lui, ne bouge pas
       let want = 0;
       if (person.lookAt) {
@@ -503,19 +576,30 @@ export function buildPerson(models: Models, def: PersonDef): Person | null {
       }
       headYaw += (want - headYaw) * Math.min(1, dt * 2.2);
       if (Math.abs(headYaw) < 1e-3) return;
-      for (const h of heads) {
+      // la rotation se pose sur la pose du jour : seulement quand l'animation vient d'avancer
+      heads.forEach((h, i) => {
+        if (!h || !(i === 0 ? stepSeen : stepTruth)) return;
         const parent = h.parent;
-        if (!parent) continue;
+        if (!parent) return;
         parent.updateWorldMatrix(true, false);
         parent.getWorldQuaternion(_pq);
         _ax.copy(_up).applyQuaternion(_pq.invert());
         h.quaternion.premultiply(_q.setFromAxisAngle(_ax, headYaw));
-      }
+      });
     },
   };
   person.play(def.pose ?? 'Idle_Loop');
   // départ décalé : les villageois ne respirent pas tous au même rythme
   const off = (def.id.length * 0.37) % 2;
   for (const mx of mixers) mx.update(off);
+  // Hors du champ, un habitant n'est plus dessiné : sa sphère englobante est calculée sur sa pose
+  // (avec de la marge pour les bras, les animations et la tête d'enfant)
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    const sm = o as THREE.SkinnedMesh;
+    if (!sm.isSkinnedMesh) return;
+    sm.computeBoundingSphere();
+    sm.boundingSphere!.radius *= 1.7;
+  });
   return person;
 }

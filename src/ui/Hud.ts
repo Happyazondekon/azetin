@@ -34,6 +34,7 @@ export class Hud {
   private coachEl: HTMLDivElement;
   private dialogEl: HTMLDivElement;
   private hurtEl: HTMLDivElement;
+  private cardEl: HTMLDivElement;
   private stanceEl: HTMLDivElement;
   private coachKey = '';
   private placeTimer = 0;
@@ -61,6 +62,7 @@ export class Hud {
     this.coachEl = el('coach');
     this.dialogEl = el('dialog');
     this.hurtEl = el('hurt');
+    this.cardEl = el('storycard');
     this.stanceEl = el('stance');
   }
 
@@ -166,6 +168,18 @@ export class Hud {
     this.dialogEl.classList.add('on');
     this.subtitle.classList.remove('on');
     this.subTimer = 0;
+  }
+
+  // Carte illustrée (une page de BD) : bandeau, grande image 16:9, une phrase, un titre ; E pour continuer
+  showCard(header: string, title: string, caption: string, img: string): void {
+    this.cardEl.innerHTML = `<figure><img src="${img}" alt=""></figure><header>${esc(tr(header))}</header>
+      <figcaption>${esc(tr(caption))}</figcaption>
+      <footer><h2>${esc(tr(title))}</h2><span class="sc-next">${keyImg('E')}${tr('Continue')}</span></footer>`;
+    this.cardEl.classList.add('on');
+  }
+
+  hideCard(): void {
+    this.cardEl.classList.remove('on');
   }
 
   hideDialog(): void {

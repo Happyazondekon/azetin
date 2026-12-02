@@ -141,7 +141,7 @@ export class FireSystem {
   readonly boom: THREE.PointLight;   // la lumière des explosions (une seule à la fois)
 
   constructor(private scene: THREE.Scene) {
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 6; i++) {
       const l = new THREE.PointLight(0xff7a2a, 0, 10, 1.6);
       scene.add(l);
       this.pool.push(l);

@@ -6,8 +6,8 @@
   --ember-soft: rgba(255, 106, 31, 0.35);
   --ash: #15110e;
   --kaolin: #efe9dc;
-  --serif: 'Georgia', 'Times New Roman', serif;
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --serif: 'IM Fell', 'Georgia', 'Times New Roman', serif;
+  --sans: 'Oswald', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -52,47 +52,70 @@ canvas { display: block; width: 100%; height: 100%; }
 .toast.on { opacity: 1; transform: none; }
 
 /* ---------- Menu principal ---------- */
+@font-face { font-family: 'Eater'; font-display: swap; src: url('./fonts/eater-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Eater'; font-display: swap; src: url('./fonts/eater-latin-ext-400-normal.woff2') format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: 'Oswald'; font-weight: 400; font-display: swap; src: url('./fonts/oswald-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Oswald'; font-weight: 500; font-display: swap; src: url('./fonts/oswald-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Oswald'; font-weight: 600; font-display: swap; src: url('./fonts/oswald-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Oswald'; font-weight: 700; font-display: swap; src: url('./fonts/oswald-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IM Fell'; font-style: normal; font-display: swap; src: url('./fonts/im-fell-english-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IM Fell'; font-style: italic; font-display: swap; src: url('./fonts/im-fell-english-latin-400-italic.woff2') format('woff2'); }
+/* ---------- Menu principal : colonne gauche (titre rongé par le feu), scène 3D à droite ---------- */
 #menu {
-  position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center;
-  padding-left: clamp(32px, 9vw, 140px); gap: 42px;
-  background: linear-gradient(90deg, rgba(2, 3, 6, 0.85) 0%, rgba(2, 3, 6, 0.4) 45%, transparent 75%);
-  transition: opacity 0.8s;
+  position: fixed; inset: 0; transition: opacity 0.8s;
+  background: linear-gradient(90deg, rgba(8, 5, 4, 0.96) 0%, rgba(10, 6, 4, 0.88) 30%, rgba(10, 6, 4, 0.45) 46%, transparent 64%);
 }
+#menu::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 80% 70% at 70% 55%, transparent 40%, rgba(0,0,0,0.55) 100%); }
 #menu.hidden { opacity: 0; pointer-events: none; }
-.menu-title h1 {
-  font: 400 clamp(64px, 10vw, 132px)/0.9 var(--serif); letter-spacing: 0.18em; color: #c9bfb1;
-  text-shadow: 0 0 1px #000, 0 3px 0 #1a120d, 0 0 28px rgba(255, 90, 20, 0.18);
-  -webkit-text-stroke: 1px rgba(0, 0, 0, 0.6);
-  animation: flicker 7s infinite;
-}
-.menu-title h2 { font: italic 400 clamp(18px, 2vw, 26px) var(--serif); letter-spacing: 0.32em; color: var(--quiet); margin-top: 14px; padding-left: 6px; }
-@keyframes flicker { 0%, 92%, 100% { opacity: 1; } 93% { opacity: 0.55; } 94% { opacity: 1; } 96% { opacity: 0.7; } }
-.menu-loading { font: 13px var(--sans); letter-spacing: 0.12em; color: var(--ember); margin-bottom: -26px; }
-#menu nav { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-#menu nav button {
-  font: 400 20px var(--serif); letter-spacing: 0.2em; text-transform: uppercase; color: #7f776d;
-  background: none; border: 0; padding: 6px 2px; cursor: pointer; transition: color 0.25s, text-shadow 0.25s, transform 0.25s;
-  text-shadow: 0 1px 0 #000, 0 -1px 0 rgba(255, 255, 255, 0.04);
-}
-#menu nav button:hover:not(:disabled), #menu nav button:focus-visible {
-  color: #ffb27a; transform: translateX(6px); outline: none;
-  text-shadow: 0 0 10px var(--ember), 0 0 22px var(--ember-soft);
-}
-#menu nav button:disabled { opacity: 0.3; cursor: default; }
+.m-col { position: absolute; z-index: 1; left: clamp(28px, 6.5vw, 128px); top: 50%; transform: translateY(-50%); width: min(560px, 42vw); }
+.m-kicker { font: 600 clamp(11px, 0.95vw, 15px) 'Oswald', var(--sans); letter-spacing: 0.34em; text-transform: uppercase; color: #ff8a3d; }
+.m-title { margin: 0.12em 0 0; font: 400 clamp(76px, 8.6vw, 168px)/0.92 'Eater', var(--serif); letter-spacing: 0.02em; text-transform: uppercase; color: #f1e6d2;
+  text-shadow: 0 0 2px #000, 4px 5px 0 #1b0c06, 0 0 34px rgba(255, 80, 15, 0.42), 0 0 90px rgba(255, 60, 10, 0.18); animation: m-ember 6s ease-in-out infinite; }
+@keyframes m-ember { 0%, 100% { text-shadow: 0 0 2px #000, 4px 5px 0 #1b0c06, 0 0 34px rgba(255,80,15,0.42), 0 0 90px rgba(255,60,10,0.18); }
+  50% { text-shadow: 0 0 2px #000, 4px 5px 0 #1b0c06, 0 0 44px rgba(255,90,20,0.6), 0 0 120px rgba(255,60,10,0.3); }
+  93% { opacity: 1; } 94% { opacity: 0.72; } 95% { opacity: 1; } }
+.m-sub { margin-top: 0.15em; font: 600 clamp(15px, 1.5vw, 26px) 'Oswald', var(--sans); letter-spacing: 0.58em; text-transform: uppercase; color: #d9c9b0; }
+.m-hook { margin-top: 1.4em; font: 500 clamp(14px, 1.25vw, 21px)/1.35 'Oswald', var(--sans); letter-spacing: 0.04em; text-transform: uppercase; color: #ffb27a; }
+.m-ends { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 22px; }
+.m-end { min-height: 0; padding: 9px 10px 10px; background: rgba(40, 26, 18, 0.55); border: 1px solid rgba(241, 230, 210, 0.12); border-top: 3px solid rgba(241, 230, 210, 0.12); }
+.m-end small { display: block; font: 600 10px 'Oswald', var(--sans); letter-spacing: 0.18em; text-transform: uppercase; color: #9a8a76; }
+.m-end b { display: block; margin-top: 3px; font: 400 clamp(14px, 1.15vw, 19px)/1.15 'IM Fell', var(--serif); color: #8f8172; }
+.m-end i { display: block; margin-top: 4px; font: italic 11.5px/1.3 'IM Fell', var(--serif); color: #786a5c; }
+.m-end.on { background: linear-gradient(180deg, rgba(255, 138, 61, 0.2), rgba(40, 26, 18, 0.7)); border-top-color: #ff6a1f; }
+.m-end.on b { color: #f1e6d2; }
+.m-end.on i { color: #ff9a5a; font-style: normal; font-family: 'Oswald', var(--sans); letter-spacing: 0.12em; text-transform: uppercase; font-size: 10px; }
+.m-pitch { margin-top: 20px; max-width: 500px; font: 400 clamp(15px, 1.15vw, 18.5px)/1.55 'IM Fell', var(--serif); color: #c9bba7; }
+.menu-loading { display: none; margin-top: 14px; font: 500 13px 'Oswald', var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ember); }
+#menu nav { display: flex; align-items: stretch; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+#menu nav button { font: 600 clamp(15px, 1.35vw, 21px) 'Oswald', var(--sans); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer;
+  padding: 0.75em 1.4em; color: #f1e6d2; background: transparent; border: 1.5px solid rgba(241, 230, 210, 0.75); transition: background 0.2s, color 0.2s, box-shadow 0.2s, transform 0.2s; }
+#menu nav .m-main { display: flex; align-items: center; gap: 0.9em; background: #b3360f; border-color: #ff7a33; box-shadow: 0 0 0 3px rgba(0,0,0,0.6), 0 0 26px rgba(255, 90, 20, 0.35); }
+#menu nav .m-main kbd { font: 600 0.62em 'Oswald', var(--sans); letter-spacing: 0.16em; color: #ffd0ad; opacity: 0.85; }
+#menu nav button:hover:not(:disabled), #menu nav button:focus-visible { outline: none; transform: translateY(-2px); background: rgba(241, 230, 210, 0.1); }
+#menu nav .m-main:hover:not(:disabled), #menu nav .m-main:focus-visible { background: #d4430f; box-shadow: 0 0 0 3px rgba(0,0,0,0.6), 0 0 40px rgba(255, 100, 30, 0.6); }
+#menu nav button:disabled { opacity: 0.35; cursor: default; }
+#menu nav .m-links { display: flex; gap: 4px; align-items: center; }
+#menu nav .m-links button { border: 0; padding: 0.75em 0.8em; font-size: clamp(13px, 1.05vw, 16px); color: #b8a994; }
+#menu nav .m-links button:hover { color: #ffb27a; background: none; }
+.m-foot { margin-top: 34px; padding-top: 14px; border-top: 1px solid rgba(241, 230, 210, 0.12); font: 400 12.5px/1.6 'Oswald', var(--sans); letter-spacing: 0.06em; color: #8a7c6c; }
+.m-langs { margin-top: 8px; display: flex; align-items: center; gap: 6px; }
+.m-langs button { font: 500 12.5px 'Oswald', var(--sans); letter-spacing: 0.08em; color: #8a7c6c; background: none; border: 1px solid transparent; padding: 2px 7px; cursor: pointer; }
+.m-langs button.on { color: #ffd0ad; border-color: rgba(255, 138, 61, 0.7); }
+.m-studio { margin-left: auto; font: 600 11px 'Oswald', var(--sans); letter-spacing: 0.3em; text-transform: uppercase; color: #9a8a76; }
 .menu-panel {
-  position: absolute; left: clamp(300px, 34vw, 520px); top: 50%; transform: translateY(-20%);
-  width: min(380px, 40vw); padding: 22px 24px; border: 1px solid rgba(201, 191, 177, 0.15);
-  background: rgba(6, 5, 4, 0.72); font: 15px/1.6 var(--serif); color: var(--ink);
+  position: absolute; z-index: 2; left: calc(clamp(28px, 6.5vw, 128px) + min(560px, 42vw) + 40px); top: 50%; transform: translateY(-50%);
+  width: min(400px, 30vw); padding: 24px 26px; border: 1px solid rgba(241, 230, 210, 0.15); border-top: 3px solid #ff6a1f;
+  background: rgba(10, 6, 4, 0.9); font: 16px/1.6 'IM Fell', var(--serif); color: #d9ccb8;
   opacity: 0; pointer-events: none; transition: opacity 0.3s;
 }
 .menu-panel.on { opacity: 1; pointer-events: auto; }
-.menu-panel h3 { font: 400 13px var(--sans); letter-spacing: 0.28em; text-transform: uppercase; color: var(--ember); margin-bottom: 12px; }
+.menu-panel h3 { font: 600 13px 'Oswald', var(--sans); letter-spacing: 0.28em; text-transform: uppercase; color: #ff8a3d; margin-bottom: 12px; }
 .menu-panel p + p { margin-top: 8px; }
 .menu-panel .small { font: 12px/1.5 var(--sans); color: var(--quiet); }
 .menu-panel .hint { color: var(--quiet); font-style: italic; margin-top: 14px; }
 .endings { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .endings li { padding: 10px; border: 1px dashed rgba(201, 191, 177, 0.2); color: var(--quiet); text-align: center; }
-.menu-foot { position: absolute; bottom: 26px; left: clamp(32px, 9vw, 140px); font: 12px var(--sans); letter-spacing: 0.12em; color: #5b554e; }
+
 
 /* ---------- Smartphone de Happy ---------- */
 /* Coin d'écran fêlé depuis le choc du hibou */
@@ -476,3 +499,29 @@ body.cine .coach, body.lens-up .coach { opacity: 0 !important; }
   font: 600 12px var(--sans); letter-spacing: 0.35em; text-transform: uppercase; color: rgba(239,233,220,0.45); }
 .stance.on { opacity: 1; }
 .stance.hidden { color: rgba(140, 200, 255, 0.85); box-shadow: inset 0 0 200px 70px rgba(0,6,20,0.7); }
+
+/* ---------- Cartes illustrées (pages de BD) : l'image en plein écran, le texte posé dessus ---------- */
+.storycard { position: fixed; inset: 0; z-index: 400; background: #0b0908; opacity: 0; pointer-events: none; transition: opacity 0.6s; }
+.storycard.on { opacity: 1; }
+.storycard figure { position: absolute; inset: 0; margin: 0; overflow: hidden; }
+.storycard figure img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.05); transition: transform 10s ease-out; }
+.storycard.on figure img { transform: scale(1); }
+.storycard header { position: absolute; left: 0; right: 0; top: 0; z-index: 2; padding: 2.6vh 0 6vh; text-align: center;
+  font: 700 clamp(12px, 1.2vw, 20px) var(--sans); letter-spacing: 0.24em; color: rgba(241,236,226,0.92);
+  background: linear-gradient(rgba(0,0,0,0.75), transparent); text-shadow: 0 1px 4px #000; }
+.storycard figcaption { position: absolute; left: 0; right: 0; bottom: 17vh; z-index: 2; padding: 0 12vw; text-align: center;
+  font: italic clamp(15px, 1.5vw, 26px)/1.4 var(--serif); color: #f1ece2; text-shadow: 0 2px 8px #000, 0 0 3px #000; }
+.storycard figure::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 42vh; pointer-events: none;
+  background: linear-gradient(transparent, rgba(5,4,3,0.55) 45%, rgba(5,4,3,0.92)); }
+.storycard footer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; height: 15vh; display: flex; align-items: center; justify-content: space-between; padding: 0 5.5vw; }
+.storycard h2 { margin: 0; font: 800 clamp(28px, 4.2vw, 76px)/1 var(--sans); letter-spacing: 0.01em; text-transform: uppercase; color: #f1ece2;
+  text-shadow: 3px 3px 0 #000, 0 0 30px rgba(255,90,20,0.25); }
+.storycard .sc-next { display: flex; align-items: center; gap: 10px; padding: 14px 26px; border: 1px solid rgba(239,233,220,0.5);
+  font: 700 clamp(13px, 1.15vw, 18px) var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: #f1ece2; background: rgba(166,40,22,0.9); }
+.storycard .sc-next img.key { height: 30px; margin: 0; animation: tap 1.1s ease-in-out infinite; }
+
+/* Titres du jeu dans la police du titre (Eater) : actes, flashbacks, cartes d'histoire, fins */
+.titlecard { font-family: 'Eater', var(--serif) !important; letter-spacing: 0.06em !important; text-transform: uppercase; color: #efe2cc !important; }
+.titlecard small { font-family: var(--sans); text-transform: none; }
+.storycard h2 { font-family: 'Eater', var(--serif) !important; font-weight: 400 !important; letter-spacing: 0.03em !important; }
+#gameover.ending .go-quote { font: 400 clamp(24px, 2.7vw, 42px)/1.12 'Eater', var(--serif); letter-spacing: 0.04em; text-transform: uppercase; color: #ffcf9a; text-shadow: 0 0 30px rgba(255,80,15,0.35); }
