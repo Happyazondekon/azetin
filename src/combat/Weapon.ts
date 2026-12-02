@@ -62,7 +62,6 @@ function machete(): THREE.Group {
 export class Viewmodel {
   readonly group = new THREE.Group();
   private models: Record<string, THREE.Group> = { 'Tire iron': tireIron(), 'Car jack': carJack(), Machete: machete() };
-  private swing = 0;
   current: WeaponDef['id'] | null = null;
 
   constructor(camera: THREE.Camera) {
@@ -81,16 +80,34 @@ export class Viewmodel {
     for (const [k, m] of Object.entries(this.models)) m.visible = k === id;
   }
 
+  // Un coup en trois temps : l'élan (on arme), la frappe (très vite), le retour. Un coup sur deux part de l'autre côté.
+  private t = 1;          // 0 → 1 pendant le coup
+  private side = 1;
+  private impact = 0;     // recul de l'arme quand elle touche
+
   attack(): void {
-    this.swing = 1;
+    this.t = 0;
+    this.side = -this.side;
+  }
+
+  /** L'arme a touché : elle rebondit un instant */
+  recoil(): void {
+    this.impact = 1;
   }
 
   update(dt: number, hidden: boolean, bob: number): void {
     this.group.visible = !hidden && !!this.current;
-    this.swing = Math.max(0, this.swing - dt * 3.2);
-    // grand arc de haut en bas, puis retour
-    const s = Math.sin(this.swing * Math.PI);
-    this.group.rotation.set(-s * 1.3, s * 0.5, -s * 0.35);
-    this.group.position.set(0.3 - s * 0.18, -0.36 + bob + s * 0.12, -0.55 - s * 0.12);
+    this.t = Math.min(1, this.t + dt / 0.46);
+    this.impact = Math.max(0, this.impact - dt * 7);
+    const t = this.t;
+    const ease = (x: number) => 1 - Math.pow(1 - x, 3);
+    let lift = 0, strike = 0;
+    if (t < 0.2) lift = ease(t / 0.2);                                   // élan : l'arme monte et recule
+    else if (t < 0.34) { lift = 1 - ease((t - 0.2) / 0.14); strike = ease((t - 0.2) / 0.14); } // la frappe
+    else strike = 1 - ease((t - 0.34) / 0.66);                          // retour
+    const k = this.impact * this.impact;
+    const sd = this.side;
+    this.group.rotation.set(lift * 0.55 - strike * 1.35 + k * 0.35, sd * (lift * 0.35 - strike * 0.55), sd * (-lift * 0.25 + strike * 0.5));
+    this.group.position.set(0.3 + sd * (lift * 0.06 - strike * 0.2), -0.36 + bob + lift * 0.1 + strike * 0.05 - k * 0.03, -0.55 + lift * 0.08 - strike * 0.16 + k * 0.08);
   }
 }

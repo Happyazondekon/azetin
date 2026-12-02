@@ -465,3 +465,14 @@ body.cine .coach, body.lens-up .coach { opacity: 0 !important; }
 .ph-log { list-style: none; padding: 0; margin: 6px 0 0; }
 .ph-log li { padding: 7px 0; border-top: 1px solid rgba(255,255,255,0.06); font: 12.5px/1.4 system-ui; color: #c7c7cc; }
 .ph-log li b { color: #ff9f5a; font-weight: 600; margin-right: 4px; }
+
+/* ---------- Coup reçu, accroupi, caché ---------- */
+.hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 12; --x: 50%;
+  background: radial-gradient(ellipse 70% 90% at var(--x) 50%, transparent 35%, rgba(170, 12, 0, 0.75) 100%); }
+.hurt.on { animation: hurt 0.55s ease-out; }
+@keyframes hurt { 0% { opacity: 1; } 100% { opacity: 0; } }
+.stance { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.35s; z-index: 11;
+  box-shadow: inset 0 0 160px 40px rgba(0,0,0,0.55); display: flex; align-items: flex-start; justify-content: center; padding-top: 15vh;
+  font: 600 12px var(--sans); letter-spacing: 0.35em; text-transform: uppercase; color: rgba(239,233,220,0.45); }
+.stance.on { opacity: 1; }
+.stance.hidden { color: rgba(140, 200, 255, 0.85); box-shadow: inset 0 0 200px 70px rgba(0,6,20,0.7); }

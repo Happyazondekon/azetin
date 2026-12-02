@@ -78,6 +78,11 @@ export class Game {
   private mirrorIdleT = 0;
   private mirrorQuip = false;
   private hitsLanded = 0;
+  // ressenti des coups : micro-pause à l'impact, ralenti sur le coup de grâce
+  private hitStop = 0;
+  private slowmo = 0;
+  private windGlows = new Map<Enemy, Glow>();
+  private lostHint = false;
   private attackCd = 0;
   private lastHurt = -99;
   private shake = 0;
@@ -244,11 +249,35 @@ export class Game {
       onWindup: (e) => {
         this.audio.grunt(e.person.def.sex, true, 1, this.panOf(e.pos));
         this.shake = Math.max(this.shake, 0.08);
+        // il s'embrase avant de frapper : le signal pour reculer ou frapper le premier
+        if (!this.windGlows.has(e)) this.windGlows.set(e, this.world.fx.addGlow(e.pos.clone().setY(1.2), 0xff5a1a, 0, 5));
       },
       onHitPlayer: (dmg, e) => {
         this.audio.thud();
-        this.audio.grunt('m', false, 0.6, 0);
+        this.audio.sfx('impact', { gain: 0.55, rate: 1.3 });
+        this.audio.grunt('m', false, 0.7, 0);
+        // le coup se sent : Happy est repoussé, la caméra part du côté du coup, l'écran rougit de ce côté
+        const away = this.player.pos.clone().sub(e.pos).setY(0);
+        if (away.lengthSq() < 1e-4) this.player.forward(away).negate();
+        this.player.push(away, 5.5);
+        const right = this.player.forward(this.v2).clone().set(-this.v2.z, 0, this.v2.x);
+        const side = Math.sign(e.pos.clone().sub(this.player.pos).dot(right)) || 0;
+        this.player.kick(0.07, -side * 0.07, -side * 0.05);
+        this.hud.hurtFlash(side);
+        this.hitStop = Math.max(this.hitStop, 0.05);
         this.hurt(dmg, e.fromOwl ? 'owl' : this.enemies.near(this.player.pos, 6) >= 2 ? 'crowd' : 'default');
+      },
+      onLost: () => {
+        if (this.lostHint) return;
+        this.lostHint = true;
+        this.hud.say('Happy: …It lost me. Stay low behind cover until it gives up.', 5);
+      },
+      onSpotted: (e) => this.audio.grunt(e.person.def.sex, true, 0.9, this.panOf(e.pos)),
+      onCrumble: (e) => {
+        // il retombe en cendres : une gerbe de braises qui monte, un souffle
+        for (let i = 0; i < 3; i++) setTimeout(() => this.sparks.burst(e.pos.clone().setY(0.3 + i * 0.4), 35), i * 120);
+        this.audio.swoosh();
+        this.audio.voiceMix('aaah', e.person.def.sex, { ghost: true, gain: 0.5, rate: 0.6, pan: this.panOf(e.pos) });
       },
       onGrab: (e) => {
         this.grab = { e, presses: 0, t: 2.2 };
@@ -259,7 +288,7 @@ export class Game {
         const end = () => { this.grab = null; this.hud.setGrabbed(false); };
         const n = hasFlag('act2') ? 4 : 3;
         this.startQte(n, 'GRABBED! BREAK FREE', 'Arrows or ZQSD / WASD', () => {
-          end(); this.enemies.releaseGrab(e, true); this.line('happy_free', 2); this.sparks.burst(e.pos.clone().setY(1.3), 25);
+          end(); this.enemies.releaseGrab(e, true, this.player.pos); this.line('happy_free', 2); this.sparks.burst(e.pos.clone().setY(1.3), 25);
         }, () => { end(); this.enemies.releaseGrab(e, false); }, { per: 1.25, kaolinAt: hasFlag('calabash') && story.kaolin > 0 ? n : undefined });
       },
     });
@@ -3019,7 +3048,13 @@ export class Game {
     else if (this.mode === 'playing') {
       if (this.phone.viewerOpen) this.hud.setPrompt(null); // lecture d'une preuve : tout est figé
       else if (this.dlg) this.updateDialog(dt);
-      else this.updatePlaying(dt);
+      else {
+        // micro-pause à l'impact (hit-stop) et ralenti sur le coup de grâce
+        const scale = this.hitStop > 0 ? 0.05 : this.slowmo > 0 ? 0.35 : 1;
+        this.hitStop = Math.max(0, this.hitStop - dt);
+        this.slowmo = Math.max(0, this.slowmo - dt);
+        this.updatePlaying(dt * scale);
+      }
       this.checkJournal();
     }
     else if (this.mode === 'cine') {
@@ -3277,6 +3312,7 @@ export class Game {
       this.viewmodel.attack();
       if (!hasFlag('struck')) setFlag('struck');
       this.audio.swoosh();
+      this.player.kick(0.012, 0, 0);
       setTimeout(() => {
         if (this.mode !== 'playing') return;
         const dir = this.player.forward(this.v1).clone();
@@ -3285,11 +3321,25 @@ export class Game {
         const hits = this.enemies.strike(this.player.pos, dir, weapon.range, weapon.power);
         if (hits.length) {
           this.hitsLanded += hits.length;
-          this.shake = Math.max(this.shake, 0.18);
+          const final = hits.some((h) => h.final);
+          // l'impact : l'arme rebondit, le temps se fige un instant, la caméra encaisse
+          this.viewmodel.recoil();
+          this.hitStop = Math.max(this.hitStop, final ? 0.12 : 0.065);
+          if (final) this.slowmo = 0.5;
+          this.shake = Math.max(this.shake, final ? 0.3 : 0.18);
+          this.player.kick(-0.035, (Math.random() - 0.5) * 0.04, 0);
           this.audio.thud();
-          for (const h of hits) { this.sparks.burst(h, 30 + 15 * weapon.power); this.audio.grunt('m', true, 0.8, this.panOf(h)); }
+          this.audio.sfx('impact', { gain: final ? 0.9 : 0.5, rate: final ? 0.75 : 1.5 });
+          for (const h of hits) {
+            this.sparks.burst(h.at, final ? 90 : 40 + 15 * weapon.power, h.dir);
+            this.sparks.burst(h.at, 18);
+            const flash = this.world.fx.addGlow(h.at.clone(), 0xff7a2a, final ? 60 : 32, 6);
+            setTimeout(() => this.world.fx.removeGlow(flash), final ? 220 : 110);
+            if (final) this.audio.voiceMix('aaah', h.e.person.def.sex, { ghost: true, gain: 0.9, rate: 0.8, pan: this.panOf(h.at) });
+            else this.audio.grunt(h.e.person.def.sex, true, 0.9, this.panOf(h.at));
+          }
         }
-      }, 160);
+      }, 135);
     }
     this.viewmodel.update(dt, this.mirror.raised > 0.3 || this.phone.open, 0);
     this.sparks.update(dt);
@@ -3314,7 +3364,15 @@ export class Game {
     this.hud.setKaolin(hasFlag('calabash') && !this.fb ? story.kaolin : null);
 
     // ---- Les Brûlés ; le 4×4 reste un refuge (ils n'osent pas approcher) ----
-    if (!this.fb) this.enemies.update(dt, this.player.pos, nearCar);
+    if (!this.fb) this.enemies.update(dt, { pos: this.player.pos, crouching: this.player.crouching, moving: this.player.moving }, nearCar);
+    this.player.bodies = this.fb ? [] : this.enemies.bodies();
+    this.hud.setStance(this.player.crouching && !this.fb, this.enemies.hiddenFromAll());
+    // l'embrasement des Brûlés qui prennent leur élan
+    for (const [e, g] of this.windGlows) {
+      g.pos.copy(e.pos).setY(1.25);
+      g.intensity = e.heat * 26;
+      if (e.heat <= 0 && e.state !== 'windup') { this.world.fx.removeGlow(g); this.windGlows.delete(e); }
+    }
 
     // ---- Le hibou et son QTE : se cacher (C) ou regarder dans le rétroviseur ----
     if (this.time > this.nextOwl && !this.owlQte && !this.fb && !this.rite && !hasFlag('ended')) {
@@ -3502,8 +3560,8 @@ export class Game {
       const chaser = this.enemies.list.find((e) => (e.state === 'chase' || e.state === 'windup') && e.pos.distanceTo(pp) < 18);
       if (chaser) {
         if (this.mirror.raised > 0.3) this.hud.coach('Right click', 'Lower the mirror — you cannot strike with it up');
-        else if (!this.viewmodel.current && story.inventory.includes('Tire iron')) this.hud.coach('Left click', 'Strike it: 3 hits make it flee. Or run to the 4×4.', '1', 'Take the tire iron');
-        else this.hud.coach('Left click', 'Strike it: 3 hits make it flee. Or run to the 4×4.');
+        else if (!this.viewmodel.current && story.inventory.includes('Tire iron')) this.hud.coach('Left click', 'Strike it: 3 hits bring it down. Or crouch (C) behind cover.', '1', 'Take the tire iron');
+        else this.hud.coach('Left click', 'Strike it: 3 hits bring it down. Or crouch (C) behind cover.');
         return;
       }
     }

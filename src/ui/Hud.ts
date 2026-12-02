@@ -33,6 +33,8 @@ export class Hud {
   private kaolin: HTMLDivElement;
   private coachEl: HTMLDivElement;
   private dialogEl: HTMLDivElement;
+  private hurtEl: HTMLDivElement;
+  private stanceEl: HTMLDivElement;
   private coachKey = '';
   private placeTimer = 0;
   private subTimer = 0;
@@ -58,6 +60,8 @@ export class Hud {
     this.kaolin = el('kaolin');
     this.coachEl = el('coach');
     this.dialogEl = el('dialog');
+    this.hurtEl = el('hurt');
+    this.stanceEl = el('stance');
   }
 
   // Objectif en cours, toujours visible en haut à gauche
@@ -97,6 +101,23 @@ export class Hud {
   setKaolin(n: number | null): void {
     this.kaolin.style.opacity = n === null ? '0' : '1';
     if (n !== null) this.kaolin.innerHTML = `<span>Kaolin</span>${Array.from({ length: 5 }, (_, i) => `<img class="${i < n ? '' : 'off'}" src="${import.meta.env.BASE_URL}ui/icon-kaolin.png" alt="">`).join('')}${keyImg('Q')}`;
+  }
+
+  // Un coup reçu : l'écran se voile de rouge du côté d'où vient le coup (side : -1 gauche, 0 face, 1 droite)
+  hurtFlash(side: number): void {
+    const h = this.hurtEl;
+    h.style.setProperty('--x', `${50 + side * 35}%`);
+    h.classList.remove('on');
+    void h.offsetWidth;
+    h.classList.add('on');
+  }
+
+  // Accroupi (C) : un liseré sombre ; caché de ceux qui le cherchent : « Caché »
+  setStance(crouch: boolean, hidden: boolean): void {
+    this.stanceEl.classList.toggle('on', crouch);
+    this.stanceEl.classList.toggle('hidden', crouch && hidden);
+    const label = crouch ? tr(hidden ? 'Hidden' : 'Crouching') : '';
+    if (this.stanceEl.textContent !== label) this.stanceEl.textContent = label;
   }
 
   setGrabbed(on: boolean): void {
