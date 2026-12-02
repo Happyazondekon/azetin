@@ -7,7 +7,7 @@ import { loadModels } from '../world/Assets';
 import { Mirror } from '../mirror/Mirror';
 import { Menu } from '../ui/Menu';
 import { Phone } from '../ui/Phone';
-import { Hud } from '../ui/Hud';
+import { Hud, keyImg } from '../ui/Hud';
 import { GameOver, type DeathCause } from '../ui/GameOver';
 import { Enemies } from '../combat/Enemies';
 import { Viewmodel, WEAPONS, type WeaponDef } from '../combat/Weapon';
@@ -26,6 +26,7 @@ import { Credits } from '../ui/Credits';
 import { LAYER_SEEN, LAYER_TRUTH } from '../world/Village';
 import LINES from '../story/lines.json';
 import { tr, lang } from '../story/i18n';
+import { pad } from './Gamepad';
 import { Look, savedQuality, type Quality } from './Look';
 import { buildPerson, randomLook, setTruthLive, uprightCanes, type Person } from '../world/People';
 import { story, resetStory, loadGame, saveGame, hasSave, hasFlag, setFlag, clearSave } from '../story/State';
@@ -498,6 +499,20 @@ export class Game {
     }
   }
 
+  // B à la manette dans un écran à boutons : revenir en arrière
+  private padBack(): void {
+    if (this.mode === 'paused') { this.resume(); return; }
+    if (this.phone.viewerOpen) { this.phone.closeViewer(); return; }
+    if (this.phone.open) {
+      const back = document.querySelector<HTMLElement>('#phone .ph-back');
+      if (back && back.getBoundingClientRect().width > 0) back.click();
+      else if (this.mode === 'playing') this.togglePhone();
+      return;
+    }
+    if (this.mode === 'menu') { this.menu.closePanel(); return; }
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true })); // générique : passer
+  }
+
   private lock(): void {
     const el = this.renderer.domElement;
     try {
@@ -508,6 +523,7 @@ export class Game {
 
   private onLockChange(): void {
     const locked = document.pointerLockElement === this.renderer.domElement;
+    if (pad.active) return; // à la manette, la souris n'est pas capturée : ce n'est pas une pause
     // Échap libère la souris : on met en pause, sauf si c'est le téléphone qui l'a libérée
     if (!locked && this.mode === 'playing' && !this.phone.open && !this.gameOver.open) this.pause();
   }
@@ -2478,12 +2494,12 @@ export class Game {
     const q = this.qte, el = this.qteEl;
     if (!q || !el) return;
     const rot: Record<string, number> = { up: 0, right: 90, down: 180, left: 270 };
-    const glyph = (k: string) => (k === 'kaolin' ? `<i>${this.kaolinKey}</i>` : `<img src="${import.meta.env.BASE_URL}ui/icon-arrow.png" style="transform:rotate(${rot[k]}deg)" alt="">`);
+    const glyph = (k: string) => (k === 'kaolin' ? (pad.active ? keyImg('Q') : `<i>${this.kaolinKey}</i>`) : `<img src="${import.meta.env.BASE_URL}ui/icon-arrow.png" style="transform:rotate(${rot[k]}deg)" alt="">`);
     const now = q.keys[q.idx];
     el.innerHTML = `<small>${tr(q.title)}</small><div>${q.keys.map((k, i) => `<b class="${i < q.idx ? 'ok' : i === q.idx ? 'now' : ''}${k === 'kaolin' ? ' kao' : ''}">${glyph(k)}</b>`).join('')}</div>
       <span class="qbar"><span style="width:${Math.max(0, Math.min(1, q.keyT / q.per)) * 100}%"></span></span>
       <span class="qlife"><b>${tr('BREATH')}</b><span><span style="width:${Math.max(0, story.souffle)}%"></span></span></span>
-      ${now === 'kaolin' ? `<strong>${tr('HE STRIKES — THROW KAOLIN')} (${this.kaolinKey})!</strong>` : `<em>${tr(q.sub)}</em>`}`;
+      ${now === 'kaolin' ? `<strong>${tr('HE STRIKES — THROW KAOLIN')} (${pad.active ? 'LB' : this.kaolinKey})!</strong>` : `<em>${tr(q.sub)}</em>`}`;
     el.classList.add('on');
   }
 
@@ -3086,6 +3102,16 @@ export class Game {
     const dt = Math.min((now - this.last) / 1000, 0.05);
     this.last = now;
     this.time += dt;
+    // la manette : navigation dans les écrans à boutons, sinon elle simule clavier et souris
+    this.input.pollPad(dt, {
+      ui: this.mode === 'menu' || this.mode === 'paused' || this.mode === 'dead' || this.phone.open || this.gameOver.open || this.creditsOn || !!document.querySelector('.restart-veil'),
+      back: () => this.padBack(),
+      start: () => {
+        if (this.mode === 'playing' && !this.phone.open) this.pause();
+        else if (this.mode === 'paused') this.resume();
+        else this.padBack();
+      },
+    });
     // les deux ombres dynamiques (lune, flash) se recalculent une image sur deux, chacune son tour
     this.frameNo++;
     const moonSh = this.world.sky.moon.shadow;
@@ -3106,7 +3132,7 @@ export class Game {
       if (c.force || (this.mode === 'playing' && !this.dlg && !this.phone.viewerOpen && !this.grab && !this.qte)) { this.cards.shift(); this.openCard(c); }
     }
     if (this.card) this.updateCard();
-    else if (this.mode === 'menu') this.updateMenuCamera();
+    else if (this.mode === 'menu') { this.updateMenuCamera(); this.menu.padHint(pad.active); }
     else if (this.mode === 'playing') {
       if (this.phone.viewerOpen) this.hud.setPrompt(null); // lecture d'une preuve : tout est figé
       else if (this.dlg) this.updateDialog(dt);
@@ -3272,7 +3298,7 @@ export class Game {
   }
 
   private updatePlaying(dt: number): void {
-    const locked = document.pointerLockElement === this.renderer.domElement;
+    const locked = document.pointerLockElement === this.renderer.domElement || (pad.active && !this.phone.open);
 
     if (this.input.wasPressed('Tab') && !this.fb) this.togglePhone();
     if (this.input.wasPressed('KeyM')) this.openMap();

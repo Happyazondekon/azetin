@@ -1,10 +1,20 @@
+import { pad } from '../core/Gamepad';
 import { tr } from '../story/i18n';
 
 // Touches illustrées (rendues dans Blender : tools/blender/keys.py -> public/ui/keys)
 const KEYS = new Set(['e', 'r', 'f', 'm', 'v', 'q', 'a', 'c', 'w', 'z', 's', 'd', '1', '2', '3', 'tab', 'esc', 'shift', 'space']);
+// à la manette : le bouton correspondant (A, B, X, Y, gâchettes…) au lieu de la touche du clavier
+const PAD: Record<string, [string, string]> = {
+  e: ['A', 'pk-a'], space: ['A', 'pk-a'], r: ['B', 'pk-b'], f: ['X', 'pk-x'], tab: ['Y', 'pk-y'],
+  q: ['LB', 'pk-sh'], v: ['RB', 'pk-sh'], mouser: ['LT', 'pk-sh'], mousel: ['RT', 'pk-sh'],
+  m: ['View', 'pk-sh'], esc: ['Menu', 'pk-sh'], shift: ['L3', 'pk-sh'], c: ['R3', 'pk-sh'],
+  '1': ['▲', 'pk-dp'], '2': ['◀', 'pk-dp'], '3': ['▶', 'pk-dp'],
+  w: ['L', 'pk-st'], z: ['L', 'pk-st'], a: ['L', 'pk-st'], s: ['L', 'pk-st'], d: ['L', 'pk-st'],
+};
 export function keyImg(k: string): string {
   const id = k.toLowerCase();
   const file = /^(right ?click|clic droit)$/i.test(k) ? 'mouser' : /^(left ?click|clic gauche)$/i.test(k) ? 'mousel' : KEYS.has(id) ? id : null;
+  if (pad.active && file && PAD[file]) { const [t, c] = PAD[file]; return `<span class="padkey ${c}">${t}</span>`; }
   return file ? `<img class="key" src="${import.meta.env.BASE_URL}ui/keys/${file}.png" alt="${k}">` : k;
 }
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

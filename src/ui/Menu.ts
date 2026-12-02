@@ -1,3 +1,4 @@
+import { keyImg } from './Hud';
 import { tr, lang, setLang, onLang } from '../story/i18n';
 import { ENDINGS, endingsSeen } from './Endings';
 
@@ -65,6 +66,7 @@ export class Menu {
       this.root.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => { el.textContent = tr(el.dataset.t!); });
       this.root.querySelectorAll<HTMLElement>('.m-langs [data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === lang()));
       this.renderEndings();
+      this.padShown = false; // le raccourci « A » sera remis à la prochaine image
     };
     relabel();
     onLang(relabel);
@@ -110,6 +112,22 @@ export class Menu {
   setSave(has: boolean): void {
     this.hasSaveNow = has;
     this.continueBtn.disabled = !has;
+    // à la manette, le cadre de sélection part de « Continuer » s'il y a une partie, sinon de « Nouvelle partie »
+    if (has) this.continueBtn.dataset.padFirst = ''; else delete this.continueBtn.dataset.padFirst;
+  }
+
+  /** à la manette, le raccourci du bouton principal devient « A » */
+  private padShown = false;
+  padHint(on: boolean): void {
+    if (on === this.padShown) return;
+    this.padShown = on;
+    const k = this.root.querySelector<HTMLElement>('.m-main kbd');
+    if (k) k.innerHTML = on ? keyImg('E') : tr('Enter');
+  }
+
+  /** B à la manette : referme le panneau ouvert (réglages, crédits…) */
+  closePanel(): void {
+    this.panel.classList.remove('on');
   }
 
   private showPanel(name: string): void {

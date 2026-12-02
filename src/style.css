@@ -525,3 +525,17 @@ body.cine .coach, body.lens-up .coach { opacity: 0 !important; }
 .titlecard small { font-family: var(--sans); text-transform: none; }
 .storycard h2 { font-family: 'Eater', var(--serif) !important; font-weight: 400 !important; letter-spacing: 0.03em !important; }
 #gameover.ending .go-quote { font: 400 clamp(24px, 2.7vw, 42px)/1.12 'Eater', var(--serif); letter-spacing: 0.04em; text-transform: uppercase; color: #ffcf9a; text-shadow: 0 0 30px rgba(255,80,15,0.35); }
+
+/* ---------- Manette ---------- */
+/* le cadre de sélection dans les écrans à boutons */
+.pad-focus { outline: 2px solid #ff8a3d !important; outline-offset: 3px; box-shadow: 0 0 0 5px rgba(255, 138, 61, 0.22), 0 0 22px rgba(255, 106, 31, 0.45) !important; }
+#phone .pad-focus { outline-offset: 1px; border-radius: 12px; }
+/* les boutons de la manette affichés à la place des touches */
+.padkey { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 0.35em; margin: 0 0.15em; vertical-align: middle;
+  font: 700 0.82em/1 'Oswald', var(--sans); letter-spacing: 0.02em; color: #fff; border-radius: 999px; background: #2a2622;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.45), 0 0 0 1.5px rgba(255, 255, 255, 0.28); }
+.padkey.pk-a { background: #2f8f3a; } .padkey.pk-b { background: #b8312a; } .padkey.pk-x { background: #2f62b8; } .padkey.pk-y { background: #c99a1c; color: #1a1408; }
+.padkey.pk-sh { border-radius: 6px; min-width: 2.3em; background: #34302b; }
+.padkey.pk-dp, .padkey.pk-st { background: #34302b; }
+.coach .padkey, .prompt .padkey { font-size: 15px; }
+.dialog .padkey { font-size: 12px; }
