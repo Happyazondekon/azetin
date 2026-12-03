@@ -11,6 +11,7 @@ const CARDS: Card[] = [
   { small: 'A game by', big: 'HAPPY AZONDEKON' },
   { small: 'Studio', big: 'HEYHAPPY STUDIO' },
   { small: 'Voices · sound · music', big: 'ElevenLabs', size: 0.9 },
+  { small: 'Night recordings · textures (CC0)', big: 'Freesound · Poly Haven', size: 0.7 },
   { small: '3D models (CC BY)', big: 'KolosStudios · hoxsvl · Alex Martire', size: 0.6 },
   { small: 'Made for', big: 'OpenGame Game Jam #1', size: 0.75 },
   { small: 'Azé-tin and its people are fictional.', big: 'To those who were never buried.', size: 0.62 },

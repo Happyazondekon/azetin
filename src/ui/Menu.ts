@@ -26,7 +26,7 @@ const PANELS: Record<string, string> = {
     <p>Made for OpenGame Game Jam #1 · Voices, sound and music: ElevenLabs</p>
     <p class="small">3D models: HeyHappy Studio (Blender). Generator by KolosStudios (CC BY 3.0, poly.pizza) ·
     #2 Plastic Canister by hoxsvl (CC BY 4.0, Sketchfab) · Piroga by Alex Martire (CC BY 4.0, Sketchfab) ·
-    Barrel, Gas Tank by Quaternius (CC0) · Characters: Quaternius Universal Base Characters and animations (CC0), MakeHuman hair (CC0), clothes by HeyHappy Studio · three.js (MIT)</p>
+    Barrel, Gas Tank by Quaternius (CC0) · Characters: Quaternius Universal Base Characters and animations (CC0), MakeHuman hair (CC0), clothes by HeyHappy Studio · Textures: Poly Haven (CC0) · Night recordings: Freesound (CC0) — lareunce1, Daphne_in_Wonderland, felix.blume, Traviow, NickTayloe, squarfington · three.js (MIT)</p>
     <p class="hint">Azé-tin and its people are fictional.</p>`,
 };
 

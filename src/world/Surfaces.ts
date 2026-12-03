@@ -20,16 +20,18 @@ function tex(file: string, repeat: number, srgb: boolean): THREE.Texture {
   return t;
 }
 
-export type SurfaceKind = 'banco' | 'tin' | 'wood' | 'ash';
-const SETS: Record<SurfaceKind, { name: string; repeat: number; normal: number; rough: number }> = {
+export type SurfaceKind = 'banco' | 'tin' | 'wood' | 'ash' | 'thatch';
+const SETS: Record<SurfaceKind, { name: string; repeat: number; normal: number; rough: number; noRough?: boolean }> = {
   banco: { name: 'clay_plaster', repeat: 1.5, normal: 0.9, rough: 1 },
-  tin: { name: 'corrugated_iron_02', repeat: 1.5, normal: 1.1, rough: 1 },
+  tin: { name: 'rusty_corrugated_iron', repeat: 1.5, normal: 1.2, rough: 0.85, noRough: true },
+  thatch: { name: 'reed_roof_04', repeat: 2, normal: 1.4, rough: 1, noRough: true },
   wood: { name: 'old_planks_02', repeat: 1.5, normal: 0.9, rough: 1 },
   ash: { name: 'burned_ground_01', repeat: 1.5, normal: 0.8, rough: 1 },
 };
 
 export function kindOf(matName: string): SurfaceKind | null {
   const n = matName.toLowerCase();
+  if (/thatch|straw|reed/.test(n)) return 'thatch';
   if (/rust|tin|metal|iron|roof/.test(n)) return 'tin';
   if (/wood|plank|beam|post|door|stump/.test(n)) return 'wood';
   if (/char|ash|burnt_ground|soot/.test(n)) return 'ash';
@@ -44,7 +46,7 @@ export function dress(m: THREE.MeshStandardMaterial) {
   const s = SETS[k];
   m.normalMap = tex(`${s.name}_nor_gl_1k`, s.repeat, false);
   m.normalScale.set(s.normal, s.normal);
-  m.roughnessMap = tex(`${s.name}_rough_1k`, s.repeat, false);
+  if (!s.noRough) m.roughnessMap = tex(`${s.name}_rough_1k`, s.repeat, false);
   m.roughness = s.rough;
   m.needsUpdate = true;
 }
@@ -53,7 +55,7 @@ export function dress(m: THREE.MeshStandardMaterial) {
 export function groundMaterial(): THREE.MeshStandardMaterial {
   const r = 100;
   return new THREE.MeshStandardMaterial({
-    color: 0xb9a79a,
+    color: 0xd39a7c,
     map: tex('red_laterite_soil_stones_diff_1k', r, true),
     normalMap: tex('red_laterite_soil_stones_nor_gl_1k', r, false),
     normalScale: new THREE.Vector2(1.2, 1.2),

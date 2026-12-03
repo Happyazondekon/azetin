@@ -1314,7 +1314,18 @@ export class Game {
       }
     }
     // 4) Ambiance : nuit, feu, nappe sourde qui monte, battement de cœur quand ils approchent
+    // vrais enregistrements de nuit (Freesound, CC0) : le village, les grillons et les chiens au loin,
+    // le vent dans les palmes, et les grenouilles qui montent quand on approche de la lagune
     this.audio.loop('night', 0.5);
+    this.audio.loop('crickets', 0.22);
+    this.audio.loop('wind', 0.16);
+    const lagoonD = Math.max(0, pos.z + 25); // la lagune est au sud (z ≈ -45)
+    this.audio.loop('frogs', pos.z < 0 ? Math.min(0.55, 0.12 + Math.max(0, 1 - lagoonD / 30) * 0.45) : 0.05);
+    // de temps en temps, une tôle grince quelque part dans le noir
+    if (this.time > this.creakAt) {
+      if (this.creakAt > 0 && !this.fb) this.audio.sfx('tin_creak', { gain: 0.35 + Math.random() * 0.25, pan: Math.random() * 1.6 - 0.8, rate: 0.85 + Math.random() * 0.3 });
+      this.creakAt = this.time + 40 + Math.random() * 50;
+    }
     const fireD = Math.hypot(pos.x - w.fires[0].x, pos.z - w.fires[0].z);
     this.audio.loop('fire', w.flameScale[0] * Math.max(0, 1 - fireD / 12) * 0.7);
     this.audio.loop('drone', 0.12 + story.pieces * 0.06 + (hasFlag('act1') ? 0.1 : 0));
@@ -3220,6 +3231,7 @@ export class Game {
   // Qualité automatique : si l'ordinateur peine (moins de ~28 images/s), on baisse la résolution de rendu ;
   // s'il est à l'aise, on la remonte. Les ombres sautent en dernier recours.
   private frameNo = 0;
+  private creakAt = 0;
   private mirrorLessonAt = 0;
   private mirrorGhost: { p: ReturnType<typeof buildPerson>; t: number } | null = null;
   private perfAcc = 0;
