@@ -713,6 +713,7 @@ export class Game {
           this.line('trunk', 7);
           this.advance(15);
           this.setObjective('Walk to the village. Find a vulcanizer.');
+          this.mirrorLessonAt = this.time + 4; // dans quelques secondes : « regarde dans le rétroviseur »
         },
       },
       {
@@ -1135,7 +1136,14 @@ export class Game {
         // noir complet : le joueur découvre son smartphone, d'abord la torche
         this.flashOn = false;
         setTimeout(() => { this.line('prologue_flat', 5); }, 1800);
-        setTimeout(() => this.hud.say('[Pitch dark. You can’t see your own hands. Take out your phone — press Tab.]', 6), 6500);
+        setTimeout(() => { if (!hasFlag('torchOn')) this.hud.say('[Pitch dark. You can’t see your own hands. Press F to light your phone’s torch.]', 6); }, 5000);
+        // un joueur perdu dans le noir ne doit pas rester bloqué : la main trouve la torche toute seule
+        setTimeout(() => {
+          if (this.mode === 'playing' && !this.flashOn && !hasFlag('torchOn')) {
+            this.toggleTorch(false);
+            this.hud.say('[Your hand finds the phone. The torch flickers on. (F to switch it on or off.)]', 5);
+          }
+        }, 16000);
         this.nextOwl = this.time + 40;
         this.save();
       }
@@ -1194,6 +1202,37 @@ export class Game {
     }, 3200);
   }
 
+  private mirrorLesson(dt: number): void {
+    if (!hasFlag('trunk') || hasFlag('firstMirror')) return;
+    if (!this.mirrorGhost) {
+      if (this.mirror.raised < 0.8) return;
+      const g = buildPerson(this.models, { id: 'mirrorGhost', sex: 'm', height: 1.84, skin: '#3a2a20', top: 'bomba', wax: ['#2b1d16', '#3d2a1c', '#160f0b'],
+        pants: '#1a1612', azevi: true, pose: 'Idle_Loop', slow: 0.4 });
+      if (!g) { setFlag('firstMirror'); return; }
+      for (const m of g.meshes) m.visible = false; // à l'œil nu : rien. Dans le reflet : lui.
+      this.scene.add(g.root);
+      this.mirrorGhost = { p: g, t: 0 };
+    }
+    const gh = this.mirrorGhost;
+    if (!gh.p) return;
+    gh.t += dt;
+    // il se tient juste derrière Happy, à trois pas, et le regarde
+    const f = this.player.forward(this.v1);
+    gh.p.root.position.set(this.player.pos.x - f.x * 3.2, 0, this.player.pos.z - f.z * 3.2);
+    gh.p.root.rotation.y = Math.atan2(f.x, f.z);
+    gh.p.update(dt);
+    if (gh.t > 1.7 && !hasFlag('firstMirror')) {
+      setFlag('firstMirror');
+      this.scare('stinger2', 0.7);
+      this.line('happy_behind', 2);
+      setTimeout(() => {
+        this.scene.remove(gh.p!.root);
+        this.mirrorGhost = null;
+        this.hud.say('Happy: …Nothing. There’s nothing there. But in the mirror…', 5);
+      }, 1100);
+    }
+  }
+
   // Un SMS d'un numéro inconnu… signé « H. » (Houngbo, le chef mort)
   private unknownMessage(): void {
     if (hasFlag('msgH')) return;
@@ -1236,9 +1275,17 @@ export class Game {
           setFlag('figure');
           this.scare('stinger3', 0.6);
           setTimeout(() => this.line('road_gone', 4), 1200);
+          // le premier Brûlé : il était sur la route, il est maintenant derrière Happy
+          setTimeout(() => {
+            if (this.mode !== 'playing' || hasFlag('firstBurnt')) return;
+            setFlag('firstBurnt');
+            this.ambush();
+          }, 4500);
         }
       }
     }
+    // 1b) Le rétroviseur, tout de suite après le coffre : un Brûlé, juste derrière… seulement dans le reflet
+    this.mirrorLesson(dt);
     // 2) La place : tous les Azévi se lèvent et fixent Happy
     if (hasFlag('kossi') && !hasFlag('plaza') && Math.hypot(pos.x - w.fires[0].x, pos.z - w.fires[0].z) < 6.5) {
       setFlag('plaza');
@@ -3173,6 +3220,8 @@ export class Game {
   // Qualité automatique : si l'ordinateur peine (moins de ~28 images/s), on baisse la résolution de rendu ;
   // s'il est à l'aise, on la remonte. Les ombres sautent en dernier recours.
   private frameNo = 0;
+  private mirrorLessonAt = 0;
+  private mirrorGhost: { p: ReturnType<typeof buildPerson>; t: number } | null = null;
   private perfAcc = 0;
   private perfN = 0;
   private pixelRatio = Math.min(devicePixelRatio, 1.5);
@@ -3354,7 +3403,7 @@ export class Game {
     this.mirror.update(dt, wantMirror, this.camera.position, this.player.yaw, this.player.pitch);
     this.updateLens(dt, locked);
     // rétroviseur levé alors qu'il n'y a rien d'étrange à voir : Happy explique à quoi il sert (une seule fois)
-    if (this.mirror.raised > 0.8 && !this.mirrorQuip && !this.owlQte && !hasFlag('patch') && !hasFlag('sawDossi') && this.enemies.near(this.player.pos, 18) === 0) {
+    if (this.mirror.raised > 0.8 && !this.mirrorQuip && !this.owlQte && !hasFlag('firstMirror') && !this.mirrorGhost && !hasFlag('patch') && !hasFlag('sawDossi') && this.enemies.near(this.player.pos, 18) === 0) {
       this.mirrorIdleT += dt;
       if (this.mirrorIdleT > 1.6) {
         this.mirrorQuip = true;
@@ -3838,6 +3887,11 @@ export class Game {
   // Aides de premier usage : on montre la touche au bon moment, jusqu'à ce que le joueur l'ait faite
   private coachHints(locked: boolean): void {
     if (this.mode !== 'playing' || !locked || this.phone.open || this.fb || this.qte || this.grab) { this.hud.coach(null); return; }
+    // 0) le rétroviseur, juste après le coffre
+    if (hasFlag('trunk') && !hasFlag('firstMirror') && this.time > this.mirrorLessonAt && this.mirrorLessonAt > 0) {
+      this.hud.coach(this.mirror.raised > 0.5 ? null : 'Right click', this.mirror.raised > 0.5 ? '' : 'Hold — look in the rear-view mirror');
+      return;
+    }
     // 1) le rétroviseur, devant l'étal de Mama Dossi
     if (!hasFlag('sawDossi') && story.inventory.includes('Rear-view mirror') && hasFlag('patch')) {
       const d = this.v2.copy(this.world.points.dossi).sub(this.player.pos); d.y = 0;

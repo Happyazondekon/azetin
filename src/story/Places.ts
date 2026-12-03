@@ -63,9 +63,8 @@ const at = (id: string) => () => ({ x: place(id).x, z: place(id).z });
 
 export const STEPS: Step[] = [
   // ---- tout début : le smartphone (la torche, puis le téléphone lui-même)
-  { id: 'phone', text: 'It’s pitch dark. Take out your phone', hint: 'Press Tab to take out your phone (Tab again to put it away).', target: () => null, done: () => hasFlag('phoneOpened') || hasFlag('torchOn') || hasFlag('trunk') },
-  { id: 'torch', text: 'Turn on your phone’s torch', hint: 'Tap the torch button on your phone’s home screen. Later, F is the shortcut.', target: () => null, done: () => hasFlag('torchOn') || hasFlag('trunk') },
-  { id: 'trunk', text: 'Search the trunk of your 4×4', hint: 'Walk to the back of the car and press E.', target: () => ({ x: 1.2, z: 71 }), done: () => hasFlag('trunk') },
+  { id: 'torch', text: 'It’s pitch dark. Turn on your phone’s torch', hint: 'Press F — or open your phone with Tab and tap the torch.', target: () => null, done: () => hasFlag('torchOn') || hasFlag('trunk') },
+  { id: 'trunk', text: 'Search the trunk of your 4×4', hint: 'Walk to the back of the car (follow the marker) and press E.', target: () => ({ x: 1.2, z: 71 }), done: () => hasFlag('trunk') },
   { id: 'road', text: 'Walk up the road towards the lights', hint: 'Follow the red dirt road north, past the burnt sign.', target: at('stele'), done: () => story.discovered.includes('stele') || hasFlag('ayaba') || hasFlag('kossi') },
   { id: 'ayaba', text: 'Talk to the little girl by the stone', hint: 'She is waiting next to the stone of the dead.', target: () => ayabaPos(), done: () => hasFlag('ayaba') || hasFlag('kossi') },
   { id: 'kossi', text: 'Follow her to the vulcanizer. Talk to Kossi', hint: 'His workshop is west of the village square (the blue sign).', target: at('atelier'), done: () => hasFlag('kossi') },
